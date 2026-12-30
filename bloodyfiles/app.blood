@@ -47,6 +47,18 @@ pub enum Prompt {
     SessionRename
 }
 
+pub struct Space {
+    pub total: u64
+    pub free: u64
+    pub remote: bool
+}
+
+pub struct Recent {
+    pub path: str
+    pub size: u64
+    pub opened: i64
+}
+
 pub struct Pin {
     pub name: str
     pub dir: str
@@ -257,6 +269,12 @@ pub struct State {
     pub pinned: Vec<Pin> = []
     pub shell_path: str = ""
     pub drives: Vec<str> = []
+    pub space: Vec<Space> = []
+    pub recent: Vec<Recent> = []
+    pub recent_at: i64 = 0
+    pub recent_when: u32 = 0
+    pub recent_size: u32 = 0
+    pub side_off: f32 = 0.0
     pub sidebar_on: bool = true
     pub editing_path: bool = false
     pub filtering: bool = false
@@ -379,6 +397,10 @@ pub enum Msg {
     OpenMenu { kind: MenuKind, x: f32, y: f32 }
     MenuRight { x: f32, y: f32 }
     Wheel { pane: u64, dy: f32, page: u64 }
+    RecentOpen { at: u64, folder: bool }
+    RecentWhen { pick: u32 }
+    RecentSize { pick: u32 }
+    RecentClear
     ScrollTo { pane: u64, at: f32, page: u64 }
     Ignore
     Glide
@@ -689,7 +711,7 @@ fn read_preview(t: Tab) -> str needs { std.sys.Fs } {
 pub fn State.start(home: str) -> State needs { std.sys.Fs, bloodyfiles.Win } {
     let s = State { home: home.clone() }
     for _ in 0..2 {
-        let t = Tab { dir: home.clone(), downloads: join_path(home, "Downloads") }
+        let t = Tab { dir: "", downloads: join_path(home, "Downloads") }
         let _ = t.load()
         let tabs: Vec<Tab> = []
         tabs.push(move t)
@@ -804,6 +826,12 @@ pub fn State.open_at(mut s: State, dir: str) needs { std.sys.Fs, bloodyfiles.Win
 
 fn State.settle(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
     s.now = bloodyfiles.Win.now()
+    s.space.clear()
+    for n in 0..s.drives.len() {
+        let letter = s.drives[n].byte(0).to_u32()
+        s.space.push(Space { total: bloodyfiles.Win.drive_space(letter, 0), free: bloodyfiles.Win.drive_space(letter, 1), remote: bloodyfiles.Win.drive_remote(letter) != 0 })
+    }
+    s.read_recent()
     s.skip_head()
     let p = s.active
     let i = s.tab_of(p)
@@ -818,6 +846,27 @@ fn State.settle(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
     }
     s.read_song()
     s.read_trail()
+}
+
+fn State.read_recent(mut s: State) needs { bloodyfiles.Win } {
+    let home = false
+    for p in 0..s.panes.len() {
+        if s.panes[p].tabs[s.tab_of(p)].dir.is_empty() { home = true }
+    }
+    if !home || (s.recent_at != 0 && s.now - s.recent_at < 5) { return }
+    s.recent_at = s.now
+    s.recent.clear()
+    let count = bloodyfiles.Win.recent()
+    if count == 0 { return }
+    let blob: Vec<u8> = []
+    for n in 0..bloodyfiles.Win.names_len() { blob.push(bloodyfiles.Win.names_byte(n).to_u8()) }
+    let all = std.text.from_utf8_lossy(blob.view_of())
+    let k: u32 = 0
+    for path in all.split("/") {
+        if k >= count { break }
+        s.recent.push(Recent { path: path.clone(), size: bloodyfiles.Win.entry_size(k), opened: bloodyfiles.Win.entry_time(k) })
+        k += 1
+    }
 }
 
 fn State.read_song(mut s: State) needs { bloodyfiles.Win } {
@@ -1082,7 +1131,7 @@ pub fn State.drop_files(mut s: State, from: str, x: f32, y: f32, w: f32, h: f32,
             let _ = s.transfer(3, from, "", mut cmds)
             return
         }
-        .Home => to = s.home.clone()
+        .Home => return
         .Pinned { index } => to = s.pinned[index].dir.clone()
         .Drive { index } => to = s.drives[index].clone()
         .Tab { index } => to = s.panes[p].tabs[index].dir.clone()
@@ -1263,6 +1312,19 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.s
                 _ => {}
             }
         }
+        .RecentOpen { at, folder } => {
+            if at >= s.recent.len() { return }
+            let path = s.recent[at].path.clone()
+            if folder {
+                s.go(parent_path(path))
+            } else {
+                let bytes = std.bytes.of_str(path)
+                if bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "Windows could not open that file" }
+            }
+        }
+        .RecentWhen { pick } => s.recent_when = pick
+        .RecentSize { pick } => s.recent_size = pick
+        .RecentClear => update(mut s, .Set { opt: .RecentCleared, value: s.now.to_u32() }, mut cmds)
         .Wheel { pane, dy, page } => {
             if s.grid() {
                 s.wheel_grid(pane, dy, page, mut cmds)

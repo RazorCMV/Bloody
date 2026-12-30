@@ -28,7 +28,8 @@ pub fn State.trail_w(s: State) -> f32 {
 pub fn State.list_left(s: State) -> f32 { (if s.sidebar_on { 233.0 } else { 9.0 }) + s.trail_w() }
 
 fn State.list_right(s: State, window: f32) -> f32 {
-    window - 9.0 - (if s.preview_on { s.details_w() + 1.0 } else { 0.0 })
+    let home = s.panes[s.active].tabs[s.tab_of(s.active)].dir.is_empty()
+    window - 9.0 - (if s.preview_on && !home { s.details_w() + 1.0 } else { 0.0 })
 }
 
 pub fn split_width(total: f32, percent: u32) -> f32 {

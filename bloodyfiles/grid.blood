@@ -217,10 +217,8 @@ fn grid_cell(s: State, p: u64, row: u64, page: u64, wide: f32, mut v: ui.View<Ms
                 picture(s, mut v, "i", big, fit(s, big, art_w, art_h))
             } else if have(s, icon_key) {
                 picture(s, mut v, "i", icon_key, ui.Size { w: 48.0, h: 48.0 })
-            } else if dir {
-                icon(mut v, "i", .Folder, 48.0, FOLDER)
             } else {
-                icon(mut v, "i", file_icon(name), 40.0, SECOND)
+                picture(s, mut v, "i", if dir { "big:folder" } else { "big:file." }, ui.Size { w: 48.0, h: 48.0 })
             }
         }
         let name_ink = ink(mut v, if dim { THIRD } else { TEXT }, 12.0)

@@ -41,6 +41,7 @@ pub enum Opt {
     ShowPinned
     ShowDrives
     ShowBin
+    RecentCleared
     DotFiles
     TextSize
     ColDate
@@ -91,6 +92,7 @@ pub struct Prefs {
     pub show_pinned: u32 = 1
     pub show_drives: u32 = 1
     pub show_bin: u32 = 1
+    pub recent_cleared: u32 = 0
     pub dot_files: u32 = 1
     pub text_size: u32 = 1
     pub col_date: u32 = 1
@@ -142,6 +144,7 @@ pub fn Prefs.get(p: Prefs, o: Opt) -> u32 {
         .ShowPinned => p.show_pinned
         .ShowDrives => p.show_drives
         .ShowBin => p.show_bin
+        .RecentCleared => p.recent_cleared
         .DotFiles => p.dot_files
         .TextSize => p.text_size
         .ColDate => p.col_date
@@ -194,6 +197,7 @@ pub fn Prefs.set(mut p: Prefs, o: Opt, v: u32) {
         .ShowPinned => p.show_pinned = v
         .ShowDrives => p.show_drives = v
         .ShowBin => p.show_bin = v
+        .RecentCleared => p.recent_cleared = v
         .DotFiles => p.dot_files = v
         .TextSize => p.text_size = v
         .ColDate => p.col_date = v
@@ -246,6 +250,7 @@ fn opt_name(o: Opt) -> str {
         .ShowPinned => "show_pinned"
         .ShowDrives => "show_drives"
         .ShowBin => "show_bin"
+        .RecentCleared => "recent_cleared"
         .DotFiles => "dot_files"
         .TextSize => "text_size"
         .ColDate => "col_date"
@@ -298,6 +303,7 @@ fn all_opts() -> Vec<Opt> {
     out.push(.ShowPinned)
     out.push(.ShowDrives)
     out.push(.ShowBin)
+    out.push(.RecentCleared)
     out.push(.DotFiles)
     out.push(.TextSize)
     out.push(.ColDate)

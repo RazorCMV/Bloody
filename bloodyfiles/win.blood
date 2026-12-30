@@ -2,6 +2,9 @@ namespace bloodyfiles
 
 extern service Win {
     fn drives() -> u32 = "blood_bf_drives"
+    fn drive_remote(letter: u32) -> u32 = "blood_bf_drive_remote"
+    fn recent() -> u32 = "blood_bf_recent"
+    fn drive_space(letter: u32, free: u32) -> u64 = "blood_bf_drive_space"
     fn local_seconds(unix_s: i64) -> i64 = "blood_bf_local"
     fn now() -> i64 = "blood_bf_now"
     fn titlebar(host: u64, tabs: u32) = "blood_bf_titlebar"

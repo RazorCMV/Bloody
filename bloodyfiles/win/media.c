@@ -85,9 +85,80 @@ uint32_t blood_bf_list(const uint8_t *path, size_t len) {
     return entry_count;
 }
 uint32_t blood_bf_names_len(void) { return names_len; }
+
+typedef struct { int64_t opened; wchar_t name[MAX_PATH]; } Link;
+static int newer(const void *a, const void *b) {
+    int64_t x = ((const Link *)a)->opened, y = ((const Link *)b)->opened;
+    return x > y ? -1 : x < y;
+}
+
+// Explorer keeps a shortcut for each opened file, so a shortcut's own time is when it was opened.
+// Network targets are skipped: asking after a dead share stalls the window.
+uint32_t blood_bf_recent(void) {
+    entry_count = 0;
+    names_len = 0;
+    wchar_t dir[MAX_PATH], path[MAX_PATH * 2], target[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_RECENT, NULL, 0, dir))) return 0;
+    _snwprintf(path, MAX_PATH * 2 - 1, L"%ls\\*.lnk", dir);
+    path[MAX_PATH * 2 - 1] = 0;
+    Link *all = malloc(2048 * sizeof *all);
+    WIN32_FIND_DATAW f;
+    HANDLE h = all ? FindFirstFileExW(path, FindExInfoBasic, &f, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH) : INVALID_HANDLE_VALUE;
+    if (h == INVALID_HANDLE_VALUE) { free(all); return 0; }
+    size_t count = 0;
+    do {
+        all[count].opened = local_unix(f.ftLastWriteTime);
+        wcscpy(all[count++].name, f.cFileName);
+    } while (count < 2048 && FindNextFileW(h, &f));
+    FindClose(h);
+    qsort(all, count, sizeof *all, newer);
+
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    IShellLinkW *link = NULL;
+    IPersistFile *file = NULL;
+    if (SUCCEEDED(CoCreateInstance(&CLSID_ShellLink, NULL, CLSCTX_INPROC_SERVER, &IID_IShellLinkW, (void **)&link)) &&
+        SUCCEEDED(IShellLinkW_QueryInterface(link, &IID_IPersistFile, (void **)&file))) {
+        if (!entry_cap && (entries = malloc(1024 * sizeof *entries))) entry_cap = 1024;
+        if (!names_cap && (names = malloc(65536))) names_cap = 65536;
+        for (size_t i = 0; i < count && i < 250 && entry_count < 60 && entry_count < entry_cap && names_len + 1024 < names_cap; i++) {
+            _snwprintf(path, MAX_PATH * 2 - 1, L"%ls\\%ls", dir, all[i].name);
+            if (FAILED(IPersistFile_Load(file, path, STGM_READ)) || IShellLinkW_GetPath(link, target, MAX_PATH, NULL, SLGP_RAWPATH) != S_OK) continue;
+            if (!target[0] || target[1] != L':') continue;
+            wchar_t root[] = { target[0], L':', L'\\', 0 };
+            WIN32_FILE_ATTRIBUTE_DATA a;
+            if (GetDriveTypeW(root) == DRIVE_REMOTE || !GetFileAttributesExW(target, GetFileExInfoStandard, &a) || (a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (names_len) names[names_len++] = '/';
+            int got = WideCharToMultiByte(CP_UTF8, 0, target, -1, names + names_len, (int)(names_cap - names_len), NULL, NULL);
+            if (got <= 1) continue;
+            names_len += (uint32_t)got - 1;
+            Entry *e = &entries[entry_count++];
+            e->attr = a.dwFileAttributes;
+            e->size = ((uint64_t)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+            e->mtime = all[i].opened;
+        }
+    }
+    if (file) IPersistFile_Release(file);
+    if (link) IShellLinkW_Release(link);
+    free(all);
+    return entry_count;
+}
 uint32_t blood_bf_names_byte(uint32_t i) { return i < names_len ? (uint8_t)names[i] : 0; }
 uint32_t blood_bf_entry_attr(uint32_t i) { return i < entry_count ? entries[i].attr : 0; }
 uint64_t blood_bf_entry_size(uint32_t i) { return i < entry_count ? entries[i].size : 0; }
+
+uint32_t blood_bf_drive_remote(uint32_t letter) {
+    wchar_t root[] = { (wchar_t)letter, L':', L'\\', 0 };
+    return GetDriveTypeW(root) == DRIVE_REMOTE;
+}
+
+// Network and optical drives are left out: asking a dead one stalls the window.
+uint64_t blood_bf_drive_space(uint32_t letter, uint32_t free) {
+    wchar_t root[] = { (wchar_t)letter, L':', L'\\', 0 };
+    UINT kind = GetDriveTypeW(root);
+    ULARGE_INTEGER mine, total, left;
+    if ((kind != DRIVE_FIXED && kind != DRIVE_REMOVABLE && kind != DRIVE_RAMDISK) || !GetDiskFreeSpaceExW(root, &mine, &total, &left)) return 0;
+    return free ? mine.QuadPart : total.QuadPart;
+}
 int64_t blood_bf_entry_time(uint32_t i) { return i < entry_count ? entries[i].mtime : 0; }
 
 #define PIC_MAX 512
@@ -400,6 +471,19 @@ static uint64_t mix(uint64_t h, const void *data, size_t len) {
 
 static uint64_t cache_key(const Job *j, uint64_t *source) {
     WIN32_FILE_ATTRIBUTE_DATA a;
+    // A type's icon is shared by every file with that extension, so only the extension names it.
+    if (j->mode == 0) {
+        const wchar_t *name = wcsrchr(j->path, L'\\'), *dot = wcsrchr(name ? name : j->path, L'.');
+        uint64_t h = 14695981039346656037ull;
+        for (const wchar_t *c = dot ? dot : L"."; *c; c++) {
+            wchar_t low = towlower(*c);
+            h = mix(h, &low, sizeof low);
+        }
+        uint32_t more[2] = { j->mode, j->px };
+        *source = ~0ull;
+        h = mix(h, more, sizeof more);
+        return h ? h : 1;
+    }
     if (!GetFileAttributesExW(j->path, GetFileExInfoStandard, &a)) return 0;
     *source = (uint64_t)a.nFileSizeHigh << 32 | a.nFileSizeLow;
     uint64_t h = mix(14695981039346656037ull, j->path, wcslen(j->path) * 2);
@@ -582,7 +666,7 @@ static void cache_write(const Job *j, uint64_t key, uint64_t source) {
 static void load_kept(Job *j) {
     static SRWLOCK icons = SRWLOCK_INIT;
     uint64_t source = 0;
-    uint64_t key = j->mode == 1 || j->mode == 3 ? cache_key(j, &source) : 0;
+    uint64_t key = j->mode != 2 ? cache_key(j, &source) : 0;
     if (key && cache_read(j, key)) return;
     if (j->mode == 3) load(j);
     else {
@@ -593,7 +677,7 @@ static void load_kept(Job *j) {
             ReleaseSRWLockExclusive(&icons);
         }
     }
-    if (key && j->pixels) cache_write(j, key, j->mode == 1 ? ~0ull : source);
+    if (key && j->pixels) cache_write(j, key, j->mode == 3 ? source : ~0ull);
 }
 
 static DWORD WINAPI worker(void *arg) {
@@ -601,8 +685,16 @@ static DWORD WINAPI worker(void *arg) {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     for (;;) {
         EnterCriticalSection(&lock);
-        Job *j = todo;
-        if (j) todo = j->next;
+        // Cheap icons first, so a slow thumbnail or program does not hold up the rest; among equals
+        // the oldest, which is the one highest on screen.
+        Job **best = NULL;
+        int rank = 9;
+        for (Job **at = &todo; *at; at = &(*at)->next) {
+            int r = (*at)->mode == 3 ? 2 : (*at)->mode == 1;
+            if (r <= rank) { rank = r; best = at; }
+        }
+        Job *j = best ? *best : NULL;
+        if (j) *best = j->next;
         LeaveCriticalSection(&lock);
         if (!j) { WaitForSingleObject(wake, INFINITE); continue; }
         load_kept(j);
@@ -641,14 +733,18 @@ void blood_bf_pic_request(uint32_t id, const uint8_t *path, size_t len, uint32_t
 uint32_t blood_bf_pic_now(const uint8_t *path, size_t len, uint32_t mode, uint32_t px) {
     static int com;
     if (!com) { CoInitializeEx(NULL, COINIT_APARTMENTTHREADED); com = 1; }
-    if (mode != 1 && mode != 3) return 0;
     Job *j = calloc(1, sizeof *j);
     if (!j) return 0;
     j->mode = mode;
     j->px = px > PIC_MAX ? PIC_MAX : px;
     j->path = wide(path, len);
     uint64_t source = 0, key = j->path ? cache_key(j, &source) : 0;
-    if (!key || !cache_read(j, key)) { free(j->path); free(j); return 0; }
+    // The two stand-in icons are fetched on the spot when the disk has no copy.
+    int stock = j->path && (mode == 2 || !wcscmp(j->path, L"blank"));
+    if (!key || !cache_read(j, key)) {
+        if (stock) load_kept(j);
+        if (!j->pixels) { free(j->path); free(j); return 0; }
+    }
     if (current) { free(current->path); free(current->pixels); free(current); }
     current = j;
     return 1;

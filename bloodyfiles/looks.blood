@@ -26,7 +26,7 @@ fn sessions_part(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
             }
         })
         if (s.session_open ?? std.u64.MAX) != n { continue }
-        v.scroll("folders", ui.Box { w: .Fill, h: .Fixed { pt: folders_height(s, v.vp().h, n) } }) { mut v =>
+        v.col("folders", ui.Box { w: .Fill }) { mut v =>
             for k in 0..s.sessions[n].tabs.len() {
                 session_row(s, mut v, n, k)
             }
@@ -46,20 +46,6 @@ fn sessions_part(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
 }
 
 const FOLDERS_UNDER: f32 = 10.0
-
-fn folders_height(s: State, window: f32, n: u64) -> f32 {
-    let row: f32 = 34.0
-    let heading: f32 = 32.0
-    let above = 88.0 + row + heading + (n + 1).to_f32() * row
-    if s.prefs.show_pinned == 1 { above += heading + s.pinned.len().to_f32() * row }
-    if s.prefs.show_drives == 1 { above += heading + s.drives.len().to_f32() * row }
-    if s.prefs.show_bin == 1 { above += heading + row }
-    let below = (s.sessions.len() - n - 1).to_f32() * row + (if s.prompt == .SessionName { row } else { 0.0 }) + 52.0
-    let need = (s.sessions[n].tabs.len() + 1).to_f32() * 26.0 + FOLDERS_UNDER
-    let room = window - above - below
-    let least: f32 = if need < 62.0 { need } else { 62.0 }
-    if need <= room { need } else if room > least { room } else { least }
-}
 
 fn name_box(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     let pill = input_box(mut v, true, 7.0)

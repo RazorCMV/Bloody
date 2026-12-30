@@ -125,6 +125,15 @@ void blood_bf_quick_hotkey(uint32_t on) { quick_global = on != 0; quick_apply();
 
 static LRESULT CALLBACK glass_watch(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
     (void)id; (void)data;
+    if (m == WM_GETMINMAXINFO) {
+        LRESULT r = DefSubclassProc(h, m, wp, lp);
+        UINT scale = GetDpiForWindow(h);
+        if (!scale) scale = 96;
+        MINMAXINFO *limits = (MINMAXINFO *)lp;
+        limits->ptMinTrackSize.x = MulDiv(860, scale, 96);
+        limits->ptMinTrackSize.y = MulDiv(560, scale, 96);
+        return r;
+    }
     if (m == WM_MOUSEMOVE || m == WM_LBUTTONDOWN || m == WM_LBUTTONUP) {
         UINT dpi = GetDpiForWindow(h);
         mouse_x = (float)(short)LOWORD(lp) * 96.0f / (float)(dpi < 48 ? 96 : dpi);

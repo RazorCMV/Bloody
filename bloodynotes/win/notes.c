@@ -1419,6 +1419,15 @@ static LRESULT CALLBACK watch(HWND h, UINT m, WPARAM wp, LPARAM lp, UINT_PTR id,
     }
     if (m == WM_SETCURSOR && LOWORD(lp) == HTCLIENT && over_link(h)) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
     (void)id; (void)data;
+    if (m == WM_GETMINMAXINFO) {
+        LRESULT r = DefSubclassProc(h, m, wp, lp);
+        UINT scale = GetDpiForWindow(h);
+        if (!scale) scale = 96;
+        MINMAXINFO *limits = (MINMAXINFO *)lp;
+        limits->ptMinTrackSize.x = MulDiv(540, scale, 96);
+        limits->ptMinTrackSize.y = MulDiv(380, scale, 96);
+        return r;
+    }
     if (m == WM_COPYDATA) {
         COPYDATASTRUCT *c = (COPYDATASTRUCT *)lp;
         if (c->dwData == OPEN_FILES) {

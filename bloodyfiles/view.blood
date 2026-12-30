@@ -15,7 +15,6 @@ const DIM: u32 = 0x625C5D
 const ACCENT: u32 = 0xE0626B
 const DEEP: u32 = 0xA83139
 const FOLDER: u32 = 0xD98489
-const FOLDER_BACK: u32 = 0xA85A60
 
 const TITLE_H: f32 = 44.0
 const SIDE_W: f32 = 232.0
@@ -45,17 +44,7 @@ fn pad(left: f32, top: f32, right: f32, bottom: f32) -> ui.Insets { ui.Insets { 
 fn icon(mut v: ui.View<Msg>, key: str, id: Ico, size: f32, rgb: u32) needs { bloodyfiles.Win } {
     let colour = paint(rgb)
     v.canvas(key, ui.Size { w: size, h: size }, { mut c, _t =>
-        stroke_icon(mut c, id, size / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.25 })
-    })
-}
-
-fn folder_glyph(mut v: ui.View<Msg>, key: str) needs { bloodyfiles.Win } {
-    let front = paint(FOLDER)
-    let back = paint(FOLDER_BACK)
-    v.canvas(key, ui.Size { w: 16.0, h: 16.0 }, { mut c, _t =>
-        block(mut c, 1.0, 2.5, 7.0, 5.5, back)
-        block(mut c, 1.0, 4.0, 15.0, 7.0, back)
-        block(mut c, 1.0, 5.5, 15.0, 13.5, front)
+        stroke_icon(mut c, id, size / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.3, caps: ui.CAP_ROUND })
     })
 }
 
@@ -106,10 +95,8 @@ fn shell_icon(s: State, mut v: ui.View<Msg>, key: str, path: str, name: str, dir
         }
     } else if have(s, kind) {
         picture(s, mut v, key, kind, ui.Size { w: size, h: size })
-    } else if dir {
-        folder_glyph(mut v, key)
     } else {
-        icon(mut v, key, file_icon(name), size, SECOND)
+        picture(s, mut v, key, if dir { "folder" } else { "file." }, ui.Size { w: size, h: size })
     }
 }
 
@@ -120,7 +107,7 @@ fn tool(mut v: ui.View<Msg>, key: str, id: Ico, on: bool, move msg: Option<Msg>)
         hover_bg: .Some(if live { paint(PILL) } else { clear() })
         radius: 6.0
     })
-    v.row(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, style: st, pad: ui.Insets.all(8.0) }) { mut v =>
+    v.row(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
         icon(mut v, "i", id, 16.0, if !live { DIM } else if on { ACCENT } else { SECOND })
     }
     if move msg is .Some(m) { v.on_click(move m) }
@@ -156,7 +143,7 @@ fn title_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
                 radius: 8.0
             })
             v.row_ix(t, ui.Box { w: .Fixed { pt: tab_w }, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: st, pad: pad(12.0, 0.0, 4.0, 0.0) }) { mut v =>
-                icon(mut v, "i", if s.panes[p].tabs[t].pinned { .Pin } else { .Folder }, 15.0, if s.panes[p].tabs[t].pinned { ACCENT } else { FOLDER })
+                icon(mut v, "i", if s.panes[p].tabs[t].pinned { .Pin } else if s.panes[p].tabs[t].dir.is_empty() { .House } else { .Folder }, 15.0, if s.panes[p].tabs[t].pinned { ACCENT } else { FOLDER })
                 let name = ink(mut v, TEXT, 13.0)
                 v.row("n", ui.Box { w: .Fill }) { mut v =>
                     if s.prompt == .TabName && on {
@@ -169,7 +156,7 @@ fn title_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
                 }
                 let close = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0 })
                 if !s.panes[p].tabs[t].pinned {
-                    v.row("x", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, style: close, pad: ui.Insets.all(4.0) }) { mut v =>
+                    v.row("x", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: close }) { mut v =>
                         icon(mut v, "i", .X, 14.0, SECOND)
                     }
                     v.on_click(.CloseTabAt { tab: t })
@@ -194,7 +181,7 @@ fn title_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
             })
         }
         let plus = v.style(ui.Style { bg: .Some(paint(FILL)), hover_bg: .Some(paint(PILL)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 14.0 })
-        v.row("new", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, style: plus, pad: ui.Insets.all(7.0) }) { mut v =>
+        v.row("new", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: plus }) { mut v =>
             icon(mut v, "i", .Plus, 14.0, TEXT)
         }
         v.on_click(.NewTab)
@@ -202,7 +189,7 @@ fn title_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
 }
 
 fn tab_title(dir: str) -> str {
-    if dir.is_empty() { "This PC" } else { base_name(dir) }
+    base_name(dir)
 }
 
 fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
@@ -293,7 +280,7 @@ fn crumb(mut v: ui.View<Msg>, ix: u64, label: str, strong: bool, move dir: str) 
 
 fn crumbs(dir: str, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     v.row("crumbs", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
-        v.row("home", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.all(6.0) }) { mut v =>
+        v.row("home", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center }) { mut v =>
             icon(mut v, "i", .House, 15.0, SECOND)
         }
         v.on_click(.Go { dir: "" })
@@ -311,6 +298,7 @@ fn crumbs(dir: str, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
             crumb(mut v, n, label, n + 1 == parts.len(), so_far.clone())
         }
         icon(mut v, "end", .ChevronRight, 12.0, THIRD)
+        if dir.is_empty() { crumb(mut v, 0, tr("Home"), true, "") }
     }
 }
 
@@ -338,11 +326,14 @@ fn side_heading(mut v: ui.View<Msg>, key: str, title: str) needs { bloodyfiles.W
     }
 }
 
-fn sidebar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+fn sidebar(s: State, mut v: ui.View<Msg>) -> ui.Id needs { bloodyfiles.Win } {
+    let scroller = ui.Id.none()
     let i = s.tab_of(s.active)
     let here = s.panes[s.active].tabs[i].dir.clone()
     v.col("sidebar", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, gap: 2.0, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
-        side_item(mut v, "home", .House, "Home", here == s.home, .Some(.Go { dir: s.home.clone() }))
+        let all = v.open_scroll("all", ui.Box { w: .Fill, h: .Fill, gap: 2.0 })
+        scroller = v.last_id()
+        side_item(mut v, "home", .House, "Home", here.is_empty(), .Some(.Go { dir: "" }))
         if s.prefs.show_pinned == 1 { side_heading(mut v, "pinned", "Pinned") }
         for n in 0..(if s.prefs.show_pinned == 1 { s.pinned.len() } else { 0 }) {
             let dir = s.pinned[n].dir.clone()
@@ -363,7 +354,7 @@ fn sidebar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
         for n in 0..(if s.prefs.show_drives == 1 { s.drives.len() } else { 0 }) {
             let dir = s.drives[n].clone()
             v.col_ix(100 + n, ui.Box {}) { mut v =>
-                side_item(mut v, "d", .HardDrive, "Local Disk (${dir[0..2]})", here == dir, .Some(.Go { dir: dir.clone() }))
+                drive_item(s, n, here == dir, mut v)
             }
         }
         if s.prefs.show_bin == 1 {
@@ -373,10 +364,209 @@ fn sidebar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
         side_item(mut v, "shelf", .Pin, "${tr("Shelf")} (${s.shelf.len()})", s.found_mode == 4, .Some(.FoundShow { mode: 4, tag: 0 }))
         tag_dots(s, mut v)
         sessions_part(s, mut v)
-        v.space()
+        v.end(move all)
         rule_h(mut v, "rule", LINE)
         v.col("air", ui.Box { h: .Fixed { pt: 4.0 } }) { mut _v => }
         side_item(mut v, "settings", .Settings, "Settings", false, .Some(.OpenSettings))
+    }
+    scroller
+}
+
+fn usage_bar(mut v: ui.View<Msg>, key: str, width: f32, space: Space) needs { bloodyfiles.Win } {
+    let part: f32 = if space.total > 0 { 1.0 - space.free.to_f32() / space.total.to_f32() } else { 0.0 }
+    let track = v.style(ui.Style { bg: .Some(paint(PILL)), radius: 2.0 })
+    let used = v.style(ui.Style { bg: .Some(paint(ACCENT)), radius: 2.0 })
+    v.row(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 3.0 }, style: track }) { mut v =>
+        v.col("used", ui.Box { w: .Fixed { pt: width * part }, h: .Fixed { pt: 3.0 }, style: used }) { mut _v => }
+    }
+}
+
+// drag.blood finds drop targets by counting these 44 high rows.
+fn drive_item(s: State, n: u64, on: bool, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let dir = s.drives[n].clone()
+    let st = v.style(ui.Style {
+        bg: .Some(if on { paint(PICKED) } else { clear() })
+        hover_bg: .Some(if on { paint(PICKED) } else { paint(HOVER) })
+        border: .Some(if on { paint(BORDER) } else { clear() })
+        border_w: 1.0
+        radius: 6.0
+    })
+    v.col("d", ui.Box { h: .Fixed { pt: 44.0 }, gap: 5.0, justify: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 18.0 }, gap: 8.0, align: .Center }) { mut v =>
+            icon(mut v, "i", .HardDrive, 16.0, if on { ACCENT } else { SECOND })
+            let text = ink(mut v, TEXT, 13.0)
+            v.text("t", "${tr("Local Disk")} (${dir[0..2]})", text)
+        }
+        if n < s.space.len() && s.space[n].total > 0 {
+            v.row("under", ui.Box { h: .Fixed { pt: 3.0 }, pad: pad(24.0, 0.0, 0.0, 0.0) }) { mut v => usage_bar(mut v, "bar", SIDE_W - 56.0, s.space[n]) }
+        }
+    }
+    v.on_click(.Go { dir: move dir })
+}
+
+fn home_heading(mut v: ui.View<Msg>, key: str, title: str) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { color: .Some(paint(TEXT)), font: ui.Font.sized(13.0, ui.FACE_SEMIBOLD) })
+    v.row(key, ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => v.text("t", tr(title), st) }
+}
+
+fn home_card(mut v: ui.View<Msg>) -> ui.StyleId needs { bloodyfiles.Win } {
+    v.style(ui.Style { bg: .Some(paint(FILL)), hover_bg: .Some(paint(HOVER)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+}
+
+fn home_page(s: State, p: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let room = s.pane_w(p, v.vp().w) - 34.0
+    let fit = ((room + 10.0) / 166.0).to_u64()
+    // Cards stretch so each row ends at the pane's edge.
+    let across: u64 = if fit < 1 { 1 } else { fit }
+    let tile: f32 = (room - (across - 1).to_f32() * 10.0) / across.to_f32()
+    v.scroll("home", ui.Box { w: .Fill, h: .Fill, gap: 8.0, pad: pad(16.0, 6.0, 16.0, 12.0) }) { mut v =>
+        home_heading(mut v, "quick", "Quick access")
+        for line in 0..(s.pinned.len() + across - 1) / across {
+            v.row_ix(line, ui.Box { h: .Fixed { pt: 72.0 }, gap: 10.0 }) { mut v =>
+                let end = if (line + 1) * across < s.pinned.len() { (line + 1) * across } else { s.pinned.len() }
+                for n in line * across..end {
+                    let st = home_card(mut v)
+                    let name = s.pinned[n].name.clone()
+                    v.col_ix(n, ui.Box { w: .Fixed { pt: tile }, h: .Fixed { pt: 72.0 }, gap: 10.0, justify: .Center, style: st, pad: pad(12.0, 0.0, 12.0, 0.0) }) { mut v =>
+                        icon(mut v, "i", s.pinned[n].icon, 22.0, ACCENT)
+                        let text = ink(mut v, TEXT, 12.0)
+                        v.text("t", tr(name), text)
+                    }
+                    v.on_click(.Go { dir: s.pinned[n].dir.clone() })
+                }
+            }
+        }
+        drive_cards(s, mut v, room, false)
+        drive_cards(s, mut v, room, true)
+        tag_cards(s, mut v, room)
+        recent_list(s, mut v, room)
+    }
+    v.on_input({ move ev =>
+        match ev.kind {
+            .Down { button: _, clicks: _ } => ui.Reply.Send(Msg.Focus { pane: p })
+            _ => .Pass
+        }
+    })
+}
+
+fn drive_cards(s: State, mut v: ui.View<Msg>, room: f32, remote: bool) needs { bloodyfiles.Win } {
+    let these: Vec<u64> = []
+    for n in 0..s.drives.len() {
+        if (n < s.space.len() && s.space[n].remote) == remote { these.push(n) }
+    }
+    if these.is_empty() { return }
+    home_heading(mut v, if remote { "network" } else { "drives" }, if remote { "Network locations" } else { "Drives" })
+    let fit = ((room + 10.0) / 290.0).to_u64()
+    let two: u64 = if fit < 1 { 1 } else { fit }
+    let wide: f32 = (room - (two - 1).to_f32() * 10.0) / two.to_f32()
+    for line in 0..(these.len() + two - 1) / two {
+        v.row_ix(if remote { 1500 + line } else { 1000 + line }, ui.Box { h: .Fixed { pt: 80.0 }, gap: 10.0 }) { mut v =>
+            let end = if (line + 1) * two < these.len() { (line + 1) * two } else { these.len() }
+            for at in line * two..end {
+                let n = these[at]
+                let st = home_card(mut v)
+                let dir = s.drives[n].clone()
+                v.row_ix(n, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 80.0 }, gap: 14.0, align: .Center, style: st, pad: pad(16.0, 0.0, 16.0, 0.0) }) { mut v =>
+                    icon(mut v, "i", .HardDrive, 24.0, SECOND)
+                    v.col("about", ui.Box { w: .Fill, h: .Fixed { pt: 60.0 }, gap: 8.0, justify: .Center }) { mut v =>
+                        let text = ink(mut v, TEXT, 13.0)
+                        v.text("t", "${tr(if remote { "Network Drive" } else { "Local Disk" })} (${dir[0..2]})", text)
+                        if n < s.space.len() && s.space[n].total > 0 {
+                            usage_bar(mut v, "bar", wide - 70.0, s.space[n])
+                            let small = ink(mut v, THIRD, 11.0)
+                            let full = 100 - s.space[n].free * 100 / s.space[n].total
+                            v.text("f", "${format_size(s.space[n].free)} free of ${format_size(s.space[n].total)} - $full% used", small)
+                        }
+                    }
+                }
+                v.on_click(.Go { dir: move dir })
+            }
+        }
+    }
+}
+
+fn tag_cards(s: State, mut v: ui.View<Msg>, room: f32) needs { bloodyfiles.Win } {
+    home_heading(mut v, "tags", "Tags")
+    v.row("tagged", ui.Box { h: .Fixed { pt: 34.0 }, gap: 8.0 }) { mut v =>
+        for colour in 1..6u32 {
+            let count: u64 = 0
+            for n in 0..s.tags.len() {
+                if s.tags[n].colour == colour { count += 1 }
+            }
+            let st = home_card(mut v)
+            v.row_ix(colour.to_u64(), ui.Box { w: .Fixed { pt: (room - 32.0) / 5.0 }, h: .Fixed { pt: 34.0 }, gap: 8.0, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+                let dot = v.style(ui.Style { bg: .Some(tag_paint(colour)), radius: 6.0 })
+                v.col("dot", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fixed { pt: 12.0 }, style: dot }) { mut _v => }
+                let text = ink(mut v, if count == 0 { THIRD } else { TEXT }, 12.0)
+                v.text("t", "${tr(tag_name(colour))} $count", text)
+            }
+            v.on_click(.FoundShow { mode: 5, tag: colour })
+        }
+    }
+}
+
+fn chip(mut v: ui.View<Msg>, ix: u64, label: str, width: f32, on: bool, move msg: Msg) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { bg: .Some(if on { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(if on { PICKED } else { HOVER })), radius: 11.0 })
+    let text = ink(mut v, if on { TEXT } else { SECOND }, 11.0)
+    v.row_ix(ix, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: st }) { mut v => v.text("t", tr(label), text) }
+    v.on_click(move msg)
+}
+
+fn recent_list(s: State, mut v: ui.View<Msg>, room: f32) needs { bloodyfiles.Win } {
+    home_heading(mut v, "recent", "Recent files")
+    v.row("when", ui.Box { h: .Fixed { pt: 24.0 }, gap: 4.0, align: .Center }) { mut v =>
+        chip(mut v, 0, "Any date", 68.0, s.recent_when == 0, .RecentWhen { pick: 0 })
+        chip(mut v, 1, "Today", 52.0, s.recent_when == 1, .RecentWhen { pick: 1 })
+        chip(mut v, 2, "This week", 72.0, s.recent_when == 2, .RecentWhen { pick: 2 })
+        chip(mut v, 3, "This month", 78.0, s.recent_when == 3, .RecentWhen { pick: 3 })
+        v.space()
+        chip(mut v, 4, "Clear", 48.0, false, .RecentClear)
+    }
+    v.row("sizes", ui.Box { h: .Fixed { pt: 24.0 }, gap: 4.0, align: .Center }) { mut v =>
+        chip(mut v, 0, "Any size", 68.0, s.recent_size == 0, .RecentSize { pick: 0 })
+        chip(mut v, 1, "Under 1 MB", 80.0, s.recent_size == 1, .RecentSize { pick: 1 })
+        chip(mut v, 2, "1 to 100 MB", 84.0, s.recent_size == 2, .RecentSize { pick: 2 })
+        chip(mut v, 3, "Over 100 MB", 86.0, s.recent_size == 3, .RecentSize { pick: 3 })
+    }
+    let since: i64 = if s.recent_when == 1 { s.now - s.now % 86400 } else if s.recent_when == 2 { s.now - 7 * 86400 } else if s.recent_when == 3 { s.now - 30 * 86400 } else { 0 }
+    let shown: u64 = 0
+    let wide_name: f32 = if room > 640.0 { (room - 240.0) * 0.45 } else { room - 260.0 }
+    for n in 0..s.recent.len() {
+        let size = s.recent[n].size
+        let opened = s.recent[n].opened
+        let fits = s.recent_size == 0 || (s.recent_size == 1 && size < 1000000) || (s.recent_size == 2 && size >= 1000000 && size <= 100000000) || (s.recent_size == 3 && size > 100000000)
+        if !fits || opened < since || opened <= s.prefs.recent_cleared.to_i64() || shown >= 25 { continue }
+        shown += 1
+        let path = s.recent[n].path.clone()
+        let name = base_name(path)
+        let st = v.style(ui.Style { hover_bg: .Some(paint(HOVER)), radius: 6.0 })
+        v.row_ix(2000 + n, ui.Box { h: .Fixed { pt: 30.0 }, gap: 10.0, align: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+            shell_icon(s, mut v, "i", path.clone(), name.clone(), false, opened, 16.0)
+            let text = ink(mut v, TEXT, 12.0)
+            let dim = ink(mut v, THIRD, 11.0)
+            v.row("n", ui.Box { w: .Fixed { pt: wide_name } }) { mut v => v.text("t", one_line(mut v, name.clone(), wide_name, 12.0), text) }
+            v.row("p", ui.Box { w: .Fill }) { mut v =>
+                if room > 640.0 { v.text("t", one_line(mut v, parent_path(path), room - wide_name - 250.0, 11.0), dim) }
+            }
+            v.row("s", ui.Box { w: .Fixed { pt: 70.0 }, justify: .End }) { mut v => v.text("t", format_size(size), dim) }
+            v.row("d", ui.Box { w: .Fixed { pt: 108.0 }, justify: .End }) { mut v => v.text("t", format_date(opened), dim) }
+        }
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Down { button, clicks: _ } => if button == .Right {
+                    ui.Reply.Send(Msg.RecentOpen { at: n, folder: true })
+                } else if button == .Left {
+                    ui.Reply.Send(Msg.RecentOpen { at: n, folder: false })
+                } else {
+                    .Pass
+                }
+                _ => .Pass
+            }
+        })
+    }
+    if shown == 0 {
+        let muted = ink(mut v, THIRD, 12.0)
+        v.row("none", ui.Box { h: .Fixed { pt: 30.0 }, align: .Center }) { mut v => v.text("t", "No recent files", muted) }
     }
 }
 
@@ -528,17 +718,6 @@ fn header(s: State, p: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     })
 }
 
-fn file_icon(name: str) -> Ico {
-    let e = extension(name).lower()
-    match e {
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" => .Image
-        "mp3" | "wav" | "flac" | "ogg" | "m4a" => .Music
-        "mp4" | "mkv" | "mov" | "avi" | "webm" => .Video
-        "txt" | "md" | "log" | "pdf" | "doc" | "docx" | "json" | "toml" => .FileText
-        _ => .File
-    }
-}
-
 fn file_row(s: State, p: u64, row: u64, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     let i = s.tab_of(p)
     let cols = s.columns(s.pane_w(p, v.vp().w))
@@ -634,6 +813,10 @@ fn pane_view(s: State, p: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     let wide: ui.Sizing = if s.dual && p == 0 { .Fixed { pt: s.pane_w(0, v.vp().w) } } else { .Fill }
     v.col_ix(p, ui.Box { w: wide, h: .Fill }) { mut v =>
         if s.dual { rule_h(mut v, "active", if s.active == p { ACCENT } else { LINE }) }
+        if s.panes[p].tabs[i].dir.is_empty() {
+            home_page(s, p, mut v)
+            return
+        }
         if !s.grid() {
             header(s, p, mut v)
             rule_h(mut v, "rule", LINE)
@@ -892,14 +1075,15 @@ fn card(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
                 })
                 pane_view(s, 1, mut v)
             }
-            if s.preview_on {
+            if s.preview_on && !s.panes[s.active].tabs[s.tab_of(s.active)].dir.is_empty() {
                 let line = fill(mut v, LINE)
                 v.col("edge", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: line }) { mut _v => }
                 details(s, mut v)
             }
         }
         rule_h(mut v, "r2", LINE)
-        if s.prefs.status_bar == 1 || !s.busy.is_empty() { status(s, mut v) }
+        let home = s.panes[s.active].tabs[s.tab_of(s.active)].dir.is_empty()
+        if (s.prefs.status_bar == 1 && !home) || !s.busy.is_empty() { status(s, mut v) }
     }
 }
 
@@ -1112,13 +1296,13 @@ fn menu_icon(mut v: ui.View<Msg>, key: str, id: Ico, rgb: u32) needs { bloodyfil
     let colour = paint(rgb)
     v.canvas(key, ui.Size { w: 16.0, h: 16.0 }, { mut c, _t =>
         c.set_overlay(true)
-        stroke_icon(mut c, id, 16.0 / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.25 })
+        stroke_icon(mut c, id, 16.0 / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.3, caps: ui.CAP_ROUND })
     })
 }
 
 fn quick(mut v: ui.View<Msg>, key: str, id: Ico, act: Act) needs { bloodyfiles.Win } {
     let st = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0, overlay: true })
-    v.row(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 32.0 }, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+    v.row(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
         menu_icon(mut v, "i", id, TEXT)
     }
     v.on_click(.Pick { act })
@@ -1312,7 +1496,8 @@ fn rename_box(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win 
     }
 }
 
-pub fn draw(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+pub fn draw(s: State, mut v: ui.View<Msg>) -> ui.Id needs { bloodyfiles.Win } {
+    let side = ui.Id.none()
     let page = page_of(s, s.active, mut v)
     let root = v.style(ui.Style { bg: .Some(surface(s, WINDOW)), color: .Some(paint(TEXT)) })
     v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
@@ -1329,7 +1514,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
             }
             nav_bar(s, mut v)
             v.row("body", ui.Box { h: .Fill, pad: pad(0.0, 0.0, 8.0, 8.0) }) { mut v =>
-                if s.sidebar_on { sidebar(s, mut v) } else { gap_w(mut v, "nogap", 8.0) }
+                if s.sidebar_on { side = sidebar(s, mut v) } else { gap_w(mut v, "nogap", 8.0) }
                 if s.prompt == .Bulk {
                     bulk_panel(s, mut v)
                 } else if s.found_mode != 0 {
@@ -1346,6 +1531,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
         if s.prompt == .Rename { rename_box(s, page, mut v) }
         if s.menu is .Some(m) { context_menu(s, m, mut v) }
     }
+    side
 }
 
 fn bulk_panel(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {

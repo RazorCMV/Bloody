@@ -35,6 +35,7 @@ pub struct Shape {
     pub trail: f32 = 0.0
     pub off0: f32 = 0.0
     pub off1: f32 = 0.0
+    pub side_off: f32 = 0.0
 }
 
 pub fn tab_width(window_w: f32, tabs: u64) -> f32 {
@@ -42,10 +43,10 @@ pub fn tab_width(window_w: f32, tabs: u64) -> f32 {
     if room > 220.0 { 220.0 } else { room }
 }
 
-fn slot(y: f32, first: f32, count: u64) -> Option<u64> {
+fn slot(y: f32, first: f32, count: u64, tall: f32) -> Option<u64> {
     for n in 0..count {
-        let top = first + n.to_f32() * 34.0
-        if y >= top && y < top + 32.0 { return .Some(n) }
+        let top = first + n.to_f32() * (tall + 2.0)
+        if y >= top && y < top + tall { return .Some(n) }
     }
     .None
 }
@@ -62,15 +63,17 @@ pub fn spot_at(x: f32, y: f32, s: Shape) -> Spot {
     if y < 88.0 || y >= s.h - (if s.status_on { 40.0 } else { 9.0 }) { return .Nothing }
     let left: f32 = (if s.sidebar { 232.0 } else { 8.0 }) + s.trail
     if s.sidebar && x >= 8.0 && x < 224.0 {
+        if y >= s.h - 56.0 { return .Nothing }
+        let y = y + s.side_off
         if y < 120.0 { return .Home }
         let next: f32 = 122.0
         if s.pinned_on {
-            if slot(y, next + 32.0, s.pins) is .Some(n) { return .Pinned { index: n } }
+            if slot(y, next + 32.0, s.pins, 32.0) is .Some(n) { return .Pinned { index: n } }
             next += 32.0 + s.pins.to_f32() * 34.0
         }
         if s.drives_on {
-            if slot(y, next + 32.0, s.drives) is .Some(n) { return .Drive { index: n } }
-            next += 32.0 + s.drives.to_f32() * 34.0
+            if slot(y, next + 32.0, s.drives, 44.0) is .Some(n) { return .Drive { index: n } }
+            next += 32.0 + s.drives.to_f32() * 46.0
         }
         if s.bin_on && y >= next + 32.0 && y < next + 64.0 { return .Bin }
         return .Nothing

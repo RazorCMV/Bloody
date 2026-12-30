@@ -52,7 +52,8 @@ pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, bl
                         let font = ui.FieldFont { size: 13.0 }
                         if s.editing_path { s.path_box.layout(lw.sh.host_handle(), font, 100000.0) }
                         if s.prompt == .Rename { s.name_box.layout(lw.sh.host_handle(), font, 100000.0) }
-                        draw(s, mut lw.session.scene.draft)
+                        let side = draw(s, mut lw.session.scene.draft)
+                        s.side_off = lw.session.scene.scroll_of(side)
                     }
                     pump = r.after_draw()
                 }
@@ -231,11 +232,19 @@ fn load_pictures(mut s: State, mut sh: ui.Window) needs { ui.WindowHost, bloodyf
 
     play_gif(mut s, mut sh)
 
-    let want: Vec<(str, str, u32, u32)> = []
+    // The folder and blank-file icons stand in for every picture still loading, so they come first.
+    let want: Vec<(str, str, u32, u32)> = [("folder", "blank", 2, 32), ("big:folder", "blank", 2, 48), ("file.", "blank", 0, 32), ("big:file.", "blank", 0, 48)]
     for p in 0..s.panes.len() {
         if p == 1 && !s.dual { continue }
         let i = s.tab_of(p)
-        if s.panes[p].tabs[i].dir.is_empty() { continue }
+        if s.panes[p].tabs[i].dir.is_empty() {
+            for n in 0..s.recent.len() {
+                let path = s.recent[n].path.clone()
+                let (key, mode) = icon_want(path, base_name(path), false)
+                want.push((move key, path, mode, 32))
+            }
+            continue
+        }
         let grid = s.grid()
         let first = s.first_row(p)
         let end = first + ((bloodyfiles.Win.client_size() >> 16).to_u64() / (if grid { s.cell_h().to_u64() } else { 28 }) + 1) * s.cols(p)
@@ -305,24 +314,27 @@ fn load_pictures(mut s: State, mut sh: ui.Window) needs { ui.WindowHost, bloodyf
     // A timer brings us back: without it a still window would never ask.
     s.owed = false
     let from = std.perf.now_ns()
-    for (key, path, mode, px) in want {
-        if (mode != 1 && mode != 3) || s.icons.contains_str(key) || s.asked.contains_str(key) || s.probed.contains_str(key) { continue }
-        if std.perf.now_ns() - from > 10_000_000 {
+    // Type icons go first and always: there are few, and each serves every file of its kind.
+    for pass in 0..2u32 {
+        for (key, path, mode, px) in want {
+            if (mode == 0 || mode == 2) != (pass == 0) || s.icons.contains_str(key) || s.asked.contains_str(key) || s.probed.contains_str(key) { continue }
+            if pass == 1 && std.perf.now_ns() - from > 10_000_000 {
+                s.owed = true
+                break
+            }
+            let _ = s.probed.insert(key.clone(), true)
+            let bytes = std.bytes.of_str(path)
+            if bloodyfiles.Win.pic_now(bytes.view_of(), mode, px) != 1 { continue }
+            let w = bloodyfiles.Win.pic_w()
+            let h = bloodyfiles.Win.pic_h()
+            let words: Vec<u32> = []
+            for n in 0..w * h { words.push(bloodyfiles.Win.pic_word(n)) }
+            let image = upload(mut sh, words, w, h)
+            let _ = s.sizes.insert(key.clone(), (w.to_u64() << 32) | h.to_u64())
+            let _ = s.icons.insert(key.clone(), image)
+            s.uploaded.push(key.clone())
             s.owed = true
-            break
         }
-        let _ = s.probed.insert(key.clone(), true)
-        let bytes = std.bytes.of_str(path)
-        if bloodyfiles.Win.pic_now(bytes.view_of(), mode, px) != 1 { continue }
-        let w = bloodyfiles.Win.pic_w()
-        let h = bloodyfiles.Win.pic_h()
-        let words: Vec<u32> = []
-        for n in 0..w * h { words.push(bloodyfiles.Win.pic_word(n)) }
-        let image = upload(mut sh, words, w, h)
-        let _ = s.sizes.insert(key.clone(), (w.to_u64() << 32) | h.to_u64())
-        let _ = s.icons.insert(key.clone(), image)
-        s.uploaded.push(key.clone())
-        s.owed = true
     }
     if std.perf.now_ns() - s.scrolled < 140_000_000 {
         for (key, _path, _mode, _px) in want {
@@ -332,6 +344,8 @@ fn load_pictures(mut s: State, mut sh: ui.Window) needs { ui.WindowHost, bloodyf
     }
     for (key, path, mode, px) in want {
         if s.icons.contains_str(key) || s.asked.contains_str(key) { continue }
+        // Not looked for on disk yet: asking a worker now would show a blank for a saved picture.
+        if mode != 2 && !s.probed.contains_str(key) { continue }
         let _ = s.asked.insert(key.clone(), true)
         s.jobs.push(key.clone())
         s.waiting += 1

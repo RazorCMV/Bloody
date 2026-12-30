@@ -238,7 +238,7 @@ pub fn parent_path(path: str) -> str {
 }
 
 pub fn base_name(path: str) -> str {
-    if path.is_empty() { return "This PC" }
+    if path.is_empty() { return "Home" }
     let end = path.len()
     while end > 0 && path.byte(end - 1) == '\\' { end -= 1 }
     if end <= 2 { return path.clone() }
