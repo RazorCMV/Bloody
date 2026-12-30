@@ -151,8 +151,50 @@ static int take_bitmap(HBITMAP bmp, uint32_t *w, uint32_t *h, uint32_t **out, in
     return 1;
 }
 
+static IWICImagingFactory *imaging(void);
+
+// Not the shell: its thumbnail cache can fill transparency with black.
+static int own_picture(Job *j) {
+    const wchar_t *dot = wcsrchr(j->path, L'.');
+    if (!dot || (_wcsicmp(dot, L".png") && _wcsicmp(dot, L".webp") && _wcsicmp(dot, L".tif") && _wcsicmp(dot, L".tiff"))) return 0;
+    IWICImagingFactory *wic = imaging();
+    IWICBitmapDecoder *dec = NULL;
+    IWICBitmapFrameDecode *frame = NULL;
+    IWICFormatConverter *conv = NULL;
+    IWICBitmapScaler *scale = NULL;
+    UINT w = 0, h = 0;
+    uint32_t *px = NULL;
+    int ok = wic && SUCCEEDED(IWICImagingFactory_CreateDecoderFromFilename(wic, j->path, NULL, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+             SUCCEEDED(IWICBitmapDecoder_GetFrame(dec, 0, &frame)) &&
+             SUCCEEDED(IWICImagingFactory_CreateFormatConverter(wic, &conv)) &&
+             SUCCEEDED(IWICFormatConverter_Initialize(conv, (IWICBitmapSource *)frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, NULL, 0.0, WICBitmapPaletteTypeCustom)) &&
+             SUCCEEDED(IWICBitmapFrameDecode_GetSize(frame, &w, &h)) && w && h;
+    if (ok) {
+        UINT most = w > h ? w : h, fit = j->px < PIC_MAX ? j->px : PIC_MAX;
+        if (most > fit) {
+            w = (UINT)((uint64_t)w * fit / most); h = (UINT)((uint64_t)h * fit / most);
+            if (!w) w = 1;
+            if (!h) h = 1;
+        }
+        ok = SUCCEEDED(IWICImagingFactory_CreateBitmapScaler(wic, &scale)) &&
+             SUCCEEDED(IWICBitmapScaler_Initialize(scale, (IWICBitmapSource *)conv, w, h, WICBitmapInterpolationModeFant)) &&
+             (px = malloc((size_t)w * h * 4)) && SUCCEEDED(IWICBitmapScaler_CopyPixels(scale, NULL, w * 4, w * h * 4, (BYTE *)px));
+    }
+    if (ok) {
+        for (size_t i = 0; i < (size_t)w * h; i++) px[i] = pixel(px[i], 1, 0);
+        j->w = w; j->h = h; j->pixels = px;
+    } else free(px);
+    if (scale) IWICBitmapScaler_Release(scale);
+    if (conv) IWICFormatConverter_Release(conv);
+    if (frame) IWICBitmapFrameDecode_Release(frame);
+    if (dec) IWICBitmapDecoder_Release(dec);
+    if (wic) IWICImagingFactory_Release(wic);
+    return ok;
+}
+
 static void load(Job *j) {
     if (j->mode == 3) {
+        if (own_picture(j)) return;
         IShellItemImageFactory *factory = NULL;
         if (FAILED(SHCreateItemFromParsingName(j->path, NULL, &IID_IShellItemImageFactory, (void **)&factory))) return;
         SIZE size = { (LONG)j->px, (LONG)j->px };
@@ -184,7 +226,7 @@ static void load(Job *j) {
 
 #define CACHE_LIMIT (500ull << 20)
 #define CACHE_DROP (200ull << 20)
-#define NAME_MAGIC 0x324E4642u
+#define NAME_MAGIC 0x334E4642u
 #define ART_MAGIC 0x32414642u
 
 typedef struct { uint32_t magic; uint32_t art_lo, art_hi; } NameFile;

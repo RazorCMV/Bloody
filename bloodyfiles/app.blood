@@ -468,8 +468,6 @@ fn drive_items() -> Vec<Item> needs { bloodyfiles.Win } {
     out
 }
 
-// Only entering or leaving Downloads changes the sort, so a clicked column header survives a
-// reload and moving between other folders.
 pub fn Tab.default_sort(mut t: Tab) {
     if t.dir == t.sorted_for { return }
     if t.dir == t.downloads {

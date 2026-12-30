@@ -236,8 +236,7 @@ fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     }
 }
 
-// The library places the caret on a click but does not drag-select in a one-line field, so this
-// does. It has to mirror how the library scrolls a long line, or the hit lands on the wrong letter.
+// The library has no drag select here; revealed() must scroll exactly as it does.
 fn drag_box(s: State, mut v: ui.View<Msg>, which: u32) {
     let font = ui.Font.sized(13.0, ui.FACE_REGULAR)
     let text = if which == 0 { s.path_box.value.clone() } else { s.name_box.value.clone() }
