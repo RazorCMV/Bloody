@@ -127,8 +127,13 @@ pub fn State.paste_file(mut s: State) -> bool needs { std.sys.Fs, bloodyfiles.Wi
 }
 
 pub fn State.new_tab(s: State, dir: str) -> Tab needs { std.sys.Fs, bloodyfiles.Win } {
-    let t = Tab { dir: dir.clone(), hide_hidden: !s.show_hidden, hide_dots: s.prefs.dot_files == 0, media_only: s.prefs.view == 3 }
-    if s.panes.len() > 0 { t.spec = s.panes[s.active].tabs[s.tab_of(s.active)].spec }
+    let t = Tab { dir: dir.clone(), hide_hidden: !s.show_hidden, hide_dots: s.prefs.dot_files == 0, media_only: s.prefs.view == 3, downloads: join_path(s.home, "Downloads") }
+    if s.panes.len() > 0 {
+        let i = s.tab_of(s.active)
+        t.spec = s.panes[s.active].tabs[i].spec
+        t.base = s.panes[s.active].tabs[i].base
+        t.sorted_for = s.panes[s.active].tabs[i].sorted_for.clone()
+    }
     t.group = s.group
     t.heads = !s.grid()
     t.now = s.now

@@ -69,8 +69,8 @@ pub struct Prefs {
     pub start_last: u32 = 0
     pub sidebar: u32 = 1
     pub dual: u32 = 0
-    pub sort_key: u32 = 0
-    pub sort_desc: u32 = 0
+    pub sort_key: u32 = 1
+    pub sort_desc: u32 = 1
     pub text_in_notes: u32 = 1
     pub split: u32 = 50
     pub date_w: u32 = 130
@@ -224,8 +224,8 @@ fn opt_name(o: Opt) -> str {
         .StartLast => "start_last"
         .Sidebar => "sidebar"
         .Dual => "dual"
-        .SortKey => "sort_key"
-        .SortDesc => "sort_desc"
+        .SortKey => "order_by"
+        .SortDesc => "order_desc"
         .TextInNotes => "text_in_notes"
         .Split => "split"
         .DateW => "date_w"

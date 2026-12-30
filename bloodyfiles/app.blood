@@ -26,6 +26,9 @@ pub struct Tab {
     pub heads: bool = true
     pub now: i64 = 0
     pub media_only: bool = false
+    pub base: SortSpec = SortSpec {}
+    pub downloads: str = ""
+    pub sorted_for: str = ""
 }
 
 pub struct Pane {
@@ -462,6 +465,18 @@ fn drive_items() -> Vec<Item> needs { bloodyfiles.Win } {
     out
 }
 
+// Only entering or leaving Downloads changes the sort, so a clicked column header survives a
+// reload and moving between other folders.
+pub fn Tab.default_sort(mut t: Tab) {
+    if t.dir == t.sorted_for { return }
+    if t.dir == t.downloads {
+        t.spec = SortSpec { key: .Modified, desc: true, mixed: true }
+    } else if t.sorted_for.is_empty() || t.sorted_for == t.downloads {
+        t.spec = t.base
+    }
+    t.sorted_for = t.dir.clone()
+}
+
 pub fn Tab.arrange(mut t: Tab) {
     let at = if t.cursor < t.shown.len() { t.items[t.shown[t.cursor]].name.clone() } else { "" }
     let spec = t.spec
@@ -531,6 +546,7 @@ pub fn Tab.load(mut t: Tab) -> str needs { std.sys.Fs, bloodyfiles.Win } {
     t.stamp = dir_stamp(t.dir)
     t.shown.clear()
     t.cursor = 0
+    t.default_sort()
     t.arrange()
     if t.top >= t.shown.len() { t.top = if t.shown.is_empty() { 0 } else { t.shown.len() - 1 } }
     for row in 0..t.shown.len() {
@@ -672,7 +688,7 @@ fn read_preview(t: Tab) -> str needs { std.sys.Fs } {
 pub fn State.start(home: str) -> State needs { std.sys.Fs, bloodyfiles.Win } {
     let s = State { home: home.clone() }
     for _ in 0..2 {
-        let t = Tab { dir: home.clone() }
+        let t = Tab { dir: home.clone(), downloads: join_path(home, "Downloads") }
         let _ = t.load()
         let tabs: Vec<Tab> = []
         tabs.push(move t)
@@ -856,7 +872,9 @@ fn State.apply_prefs(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
     for q in 0..s.panes.len() {
         for t in 0..s.panes[q].tabs.len() {
             s.panes[q].tabs[t].hide_hidden = !s.show_hidden
-            s.panes[q].tabs[t].spec = spec
+            s.panes[q].tabs[t].base = spec
+            s.panes[q].tabs[t].sorted_for = ""
+            s.panes[q].tabs[t].default_sort()
             s.panes[q].tabs[t].hide_dots = s.prefs.dot_files == 0
             s.panes[q].tabs[t].media_only = s.prefs.view == 3
             s.panes[q].tabs[t].group = s.group
