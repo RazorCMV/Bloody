@@ -48,6 +48,10 @@ pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, bl
                     if move leased is .Some(lw) {
                         defer r.restore_slot(slot, move lw)
                         load_pictures(mut s, mut lw.sh)
+                        // Without a layout the library spaces the caret and highlight evenly instead of by letter.
+                        let font = ui.FieldFont { size: 13.0 }
+                        if s.editing_path { s.path_box.layout(lw.sh.host_handle(), font, 100000.0) }
+                        if s.prompt == .Rename { s.name_box.layout(lw.sh.host_handle(), font, 100000.0) }
                         draw(s, mut lw.session.scene.draft)
                     }
                     pump = r.after_draw()

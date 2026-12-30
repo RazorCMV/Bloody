@@ -207,6 +207,20 @@ pub fn format_date(local_s: i64) -> str {
     "$year-${two(month)}-${two(day)} ${two(secs / 3600)}:${two(secs % 3600 / 60)}"
 }
 
+pub fn word_at(text: str, at: u64) -> (u64, u64) {
+    let stops = " \\/.-_()[]\""
+    let from = if at > text.len() { text.len() } else { at }
+    let to = from
+    while from > 0 && !stops.contains(text[text.floor_char_boundary(from - 1)..from].clone()) { from = text.floor_char_boundary(from - 1) }
+    while to < text.len() {
+        let next = to + 1
+        while next < text.len() && text.floor_char_boundary(next) != next { next += 1 }
+        if stops.contains(text[to..next].clone()) { break }
+        to = next
+    }
+    (from, to)
+}
+
 pub fn join_path(dir: str, name: str) -> str {
     if dir.is_empty() { return name.clone() }
     if dir.ends_with("\\") { return "$dir$name" }

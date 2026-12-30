@@ -275,7 +275,9 @@ pub struct State {
     pub preview: str = ""
     pub path_text: str = ""
     pub path_box: ui.TextField = ui.TextField {}
-    pub path_anchor: Option<u64> = .None
+    pub box_anchor: Option<u64> = .None
+    pub box_scroll: f32 = 0.0
+    pub name_box: ui.TextField = ui.TextField {}
     pub prompt: Prompt = .None
     pub prompt_text: str = ""
     pub clipboard: str = ""
@@ -318,9 +320,10 @@ pub enum Msg {
     Refresh
     Go { dir: str }
     PathEdited { change: ui.FieldChange }
-    PathPress { at: u64 }
-    PathDrag { at: u64 }
-    PathRelease
+    BoxPress { which: u32, at: u64, clicks: u32, scroll: f32 }
+    BoxDrag { which: u32, at: u64, scroll: f32 }
+    NameEdited { change: ui.FieldChange }
+    BoxRelease
     FilterTyped { text: str }
     PromptTyped { text: str }
     Submit
@@ -1116,7 +1119,7 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.s
     let i = s.tab_of(p)
     if s.prompt != .None {
         let allowed: bool = match msg {
-            .PromptTyped { text: _ } | .Submit | .Cancel | .Poll | .DropPoll | .StopCopy | .PauseCopy | .SearchPoll | .BulkText { which: _, text: _ } | .BulkCase { case: _ } => true
+            .PromptTyped { text: _ } | .NameEdited { change: _ } | .BoxPress { which: _, at: _, clicks: _, scroll: _ } | .BoxDrag { which: _, at: _, scroll: _ } | .BoxRelease | .Submit | .Cancel | .Poll | .DropPoll | .StopCopy | .PauseCopy | .SearchPoll | .BulkText { which: _, text: _ } | .BulkCase { case: _ } => true
             _ => false
         }
         if !allowed {
@@ -1727,7 +1730,8 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.s
             s.path_text = if here.is_empty() { "" } else { "\"$here\"" }
             s.path_box.set(s.path_text)
             s.path_box.select_all()
-            s.path_anchor = .None
+            s.box_anchor = .None
+            s.box_scroll = 0.0
             s.editing_path = true
             cmds.focus(path_field())
         }
@@ -1768,11 +1772,24 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.s
             let bytes = std.bytes.of_str("shell:RecycleBinFolder")
             if bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "Windows could not open the Recycle Bin" }
         }
-        .PathPress { at } => s.path_anchor = .Some(at)
-        .PathDrag { at } => {
-            if s.path_anchor is .Some(from) { s.path_box.select(from, at) }
+        .BoxPress { which, at, clicks, scroll } => {
+            s.box_scroll = scroll
+            let text = if which == 0 { s.path_box.value.clone() } else { s.name_box.value.clone() }
+            let (from, to) = if clicks == 2 { word_at(text, at) } else if clicks > 2 { (0u64, text.len()) } else { (at, at) }
+            s.box_anchor = if clicks == 1 { .Some(at) } else { .None }
+            if which == 0 { s.path_box.select(from, to) } else { s.name_box.select(from, to) }
         }
-        .PathRelease => s.path_anchor = .None
+        .BoxDrag { which, at, scroll } => {
+            s.box_scroll = scroll
+            if s.box_anchor is .Some(from) {
+                if which == 0 { s.path_box.select(from, at) } else { s.name_box.select(from, at) }
+            }
+        }
+        .BoxRelease => s.box_anchor = .None
+        .NameEdited { change } => {
+            let _ = s.name_box.apply_change(change)
+            s.prompt_text = s.name_box.value.clone()
+        }
         .PathEdited { change } => {
             let _ = s.path_box.apply_change(change)
             s.path_text = s.path_box.value.clone()
@@ -2029,6 +2046,9 @@ pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.s
             if !s.panes[p].tabs[i].dir.is_empty() && at < s.panes[p].tabs[i].shown.len() {
                 let k = s.panes[p].tabs[i].shown[at]
                 s.prompt_text = base_name(s.panes[p].tabs[i].items[k].name)
+                s.name_box.set(s.prompt_text)
+                s.box_anchor = .None
+                s.box_scroll = 0.0
                 s.prompt = .Rename
                 cmds.focus(prompt_field())
             }

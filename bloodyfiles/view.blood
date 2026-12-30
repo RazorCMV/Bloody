@@ -222,7 +222,7 @@ fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
             if s.editing_path {
                 let bare = bare_field(mut v, 13.0)
                 v.text_field("path", "Type a folder or file path", s.path_box, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 30.0 }, style: bare }, { move change => Msg.PathEdited { change: move change } })
-                path_drag(s, mut v)
+                drag_box(s, mut v, 0)
             } else {
                 crumbs(s.panes[p].tabs[i].dir, mut v)
                 v.row("blank", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 } }) { mut _v => }
@@ -236,19 +236,28 @@ fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
     }
 }
 
-fn path_drag(s: State, mut v: ui.View<Msg>) {
+// The library places the caret on a click but does not drag-select in a one-line field, so this
+// does. It has to mirror how the library scrolls a long line, or the hit lands on the wrong letter.
+fn drag_box(s: State, mut v: ui.View<Msg>, which: u32) {
     let font = ui.Font.sized(13.0, ui.FACE_REGULAR)
-    let text = s.path_box.value.clone()
+    let text = if which == 0 { s.path_box.value.clone() } else { s.name_box.value.clone() }
+    let caret = if which == 0 { s.path_box.selection.caret } else { s.name_box.selection.caret }
     let ends: Vec<f32> = []
     let at: Vec<u64> = []
+    let caret_x: f32 = 0.0
+    let line: f32 = 0.0
     for n in 1..=text.len() {
         if text.floor_char_boundary(n) != n { continue }
-        ends.push(v.measure_text(text[0..n].clone(), font))
+        line = v.measure_text(text[0..n].clone(), font)
+        if n <= caret { caret_x = line }
+        ends.push(line)
         at.push(n)
     }
-    let held = s.path_anchor is .Some(_)
+    let held = s.box_anchor is .Some(_)
+    let was = s.box_scroll
     v.on_input({ move ev =>
-        let x = ev.x - 8.0
+        let scroll = revealed(was, caret_x, line, ev.rect.w - 16.0)
+        let x = ev.x - 8.0 + scroll
         let near: u64 = 0
         let before: f32 = 0.0
         for n in 0..ends.len() {
@@ -256,12 +265,22 @@ fn path_drag(s: State, mut v: ui.View<Msg>) {
             before = ends[n]
         }
         match ev.kind {
-            .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.PathPress { at: near }) } else { .Pass }
-            .Move => if held { ui.Reply.Send(Msg.PathDrag { at: near }) } else { .Pass }
-            .Up { button: _ } => if held { ui.Reply.Send(Msg.PathRelease) } else { .Pass }
+            .Down { button, clicks } => if button == .Left { ui.Reply.Send(Msg.BoxPress { which, at: near, clicks, scroll }) } else { .Pass }
+            .Move => if held { ui.Reply.Send(Msg.BoxDrag { which, at: near, scroll }) } else { .Pass }
+            .Up { button: _ } => if held { ui.Reply.Send(Msg.BoxRelease) } else { .Pass }
             _ => .Pass
         }
     })
+}
+
+fn revealed(prev: f32, caret_x: f32, line: f32, width: f32) -> f32 {
+    let room = width - 1.5
+    if room <= 0.0 || line <= room { return 0.0 }
+    let margin: f32 = if room * 0.2 > 14.0 { 14.0 } else { room * 0.2 }
+    let most = line - room
+    let off: f32 = if prev < 0.0 { 0.0 } else if prev > most { most } else { prev }
+    if caret_x < off { off = caret_x - margin } else if caret_x > off + room { off = caret_x - room + margin }
+    if off < 0.0 { 0.0 } else if off > most { most } else { off }
 }
 
 fn crumb(mut v: ui.View<Msg>, ix: u64, label: str, strong: bool, move dir: str) needs { bloodyfiles.Win } {
@@ -1286,7 +1305,8 @@ fn rename_box(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win 
     let bare = bare_field(mut v, 13.0)
     v.col("rename", ui.Box { w: .Fill, h: .Fill, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
         v.col("box", ui.Box { w: .Fixed { pt: field_w }, h: .Fixed { pt: 26.0 }, style: st, pad: pad(1.0, 1.0, 1.0, 1.0) }) { mut v =>
-            v.field("name", "Name", s.prompt_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 24.0 }, style: bare }, { move t => Msg.PromptTyped { text: t.clone() } })
+            v.text_field("name", "Name", s.name_box, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 24.0 }, style: bare }, { move change => Msg.NameEdited { change: move change } })
+            drag_box(s, mut v, 1)
         }
         v.key(.Escape, ui.Mods {}, .Cancel)
         v.key(.Enter, ui.Mods {}, .Submit)
