@@ -62,6 +62,8 @@ You need [Blood](https://github.com/anomalyco/blood) 0.0.26, Python with Pillow,
 .\release.ps1
 ```
 
+For Windows on ARM, add `-Arch arm64` to either script. It needs the Visual Studio "MSVC ARM64 build tools" component.
+
 The first builds both programs. The second also makes the zip in `dist\`.
 
 ### Automatic updates
