@@ -1,0 +1,369 @@
+namespace bloodyfiles
+
+pub const CELL_W: f32 = 116.0
+pub const CELL_H: f32 = 110.0
+const TYPE_PAUSE_NS: u64 = 1_000_000_000
+
+pub fn grid_across(wide: f32, cell: f32) -> u64 {
+    let n = ((wide - 26.0) / cell).to_u64()
+    if n < 1 { 1 } else { n }
+}
+
+pub fn State.grid(s: State) -> bool { s.prefs.view == 1 || s.prefs.view == 3 }
+pub fn State.cell_w(s: State) -> f32 { if s.prefs.view == 3 { 190.0 } else { CELL_W } }
+pub fn State.cell_h(s: State) -> f32 { if s.prefs.view == 3 { 172.0 } else { CELL_H } }
+
+pub fn State.off_of(s: State, p: u64) -> f32 {
+    if !s.grid() || p >= s.panes.len() { return 0.0 }
+    s.panes[p].tabs[s.tab_of(p)].off
+}
+
+pub fn State.scroll_px(s: State, p: u64) -> f32 needs { bloodyfiles.Win } {
+    (s.first_row(p) / s.cols(p)).to_f32() * s.item_h() + s.off_of(p)
+}
+
+pub fn State.scroll_most(s: State, p: u64, page: u64) -> f32 needs { bloodyfiles.Win } {
+    let across = s.cols(p)
+    let len = s.panes[p].tabs[s.tab_of(p)].shown.len()
+    if len <= page { return 0.0 }
+    let most = ((len + across - 1) / across).to_f32() * s.item_h() - (page / across).to_f32() * s.item_h() + 40.0
+    if most > 0.0 { most } else { 0.0 }
+}
+
+pub fn State.set_scroll(mut s: State, p: u64, px: f32) needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let line = (px / s.item_h()).to_u64()
+    s.panes[p].tabs[i].top = line * s.cols(p)
+    s.panes[p].tabs[i].off = px - line.to_f32() * s.item_h()
+    s.scrolled = std.perf.now_ns()
+}
+
+fn State.wheel_grid(mut s: State, p: u64, dy: f32, page: u64, mut cmds: ui.Cmds<Msg>) needs { bloodyfiles.Win } {
+    let travel = dy * (if s.prefs.wheel == 2 { 4.0 } else if s.prefs.wheel == 1 { 2.0 } else { 1.0 })
+    let from = if s.gliding && s.glide_pane == p { s.glide } else { s.scroll_px(p) }
+    let most = s.scroll_most(p, page)
+    let to = from + travel * 1.5
+    s.glide = if to < 0.0 { 0.0 } else if to > most { most } else { to }
+    s.glide_pane = p
+    s.glide_dir = s.panes[p].tabs[s.tab_of(p)].dir.clone()
+    s.scrolled = std.perf.now_ns()
+    if !s.gliding {
+        s.gliding = true
+        s.glide_step(mut cmds)
+    }
+}
+
+fn State.glide_step(mut s: State, mut cmds: ui.Cmds<Msg>) needs { bloodyfiles.Win } {
+    if !s.gliding { return }
+    let p = s.glide_pane
+    if s.glide_dir != s.panes[p].tabs[s.tab_of(p)].dir {
+        s.gliding = false
+        return
+    }
+    let at = s.scroll_px(p)
+    let next = at + (s.glide - at) * 0.3
+    let left = s.glide - next
+    if left < 1.0 && left > -1.0 {
+        s.gliding = false
+        s.set_scroll(p, s.glide)
+        return
+    }
+    s.set_scroll(p, next)
+    cmds.after(std.time.millis(8), Msg.Glide)
+}
+
+pub fn cell_across(wide: f32, least: f32) -> f32 {
+    let w = (wide - 26.0) / grid_across(wide, least).to_f32()
+    if w < least { least } else { w }
+}
+
+pub fn State.cols_at(s: State, p: u64, window: f32) -> u64 {
+    if !s.grid() { return 1 }
+    grid_across(s.pane_w(p, window), s.cell_w())
+}
+
+pub fn State.cols(s: State, p: u64) -> u64 needs { bloodyfiles.Win } {
+    let size = bloodyfiles.Win.client_size()
+    s.cols_at(p, if size == 0 { 1264.0 } else { (size & 0xFFFF).to_f32() })
+}
+
+pub fn State.item_h(s: State) -> f32 { if s.grid() { s.cell_h() } else { s.row_h() } }
+
+pub fn State.first_row(s: State, p: u64) -> u64 needs { bloodyfiles.Win } {
+    let top = s.panes[p].tabs[s.tab_of(p)].top
+    top - top % s.cols(p)
+}
+
+pub fn State.last_top(s: State, p: u64, page: u64) -> u64 needs { bloodyfiles.Win } {
+    let len = s.panes[p].tabs[s.tab_of(p)].shown.len()
+    let across = s.cols(p)
+    if len <= page { return 0 }
+    let lines = (len + across - 1) / across
+    let room = page / across
+    if lines <= room { 0 } else { (lines - room + (if s.grid() { 0 } else { 1 })) * across }
+}
+
+pub fn State.type_jump(mut s: State, text: str, now: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let len = s.panes[p].tabs[i].shown.len()
+    if len == 0 { return }
+    if now - s.typed_at > TYPE_PAUSE_NS { s.typed = "" }
+    s.typed_at = now
+    s.typed.push(text)
+    let same = true
+    for n in 0..s.typed.len() {
+        if s.typed.byte(n) != s.typed.byte(0) { same = false }
+    }
+    let prefix = if same { text.clone() } else { s.typed.clone() }
+    let from = s.panes[p].tabs[i].cursor + (if same { 1 } else { 0 })
+    for n in 0..len {
+        let row = (from + n) % len
+        let k = s.panes[p].tabs[i].shown[row]
+        if s.panes[p].tabs[i].items[k].name.lower().starts_with(prefix) {
+            for m in 0..s.panes[p].tabs[i].items.len() { s.panes[p].tabs[i].items[m].marked = false }
+            s.panes[p].tabs[i].cursor = row
+            s.panes[p].tabs[i].chosen = true
+            s.panes[p].tabs[i].picking = false
+            let across = s.cols(p)
+            let top = s.first_row(p)
+            if row < top || row >= top + across * 4 {
+                let line = row / across
+                s.panes[p].tabs[i].top = (if line > 2 { line - 2 } else { 0 }) * across
+            }
+            s.settle()
+            return
+        }
+    }
+}
+
+pub fn State.drag_tab(mut s: State, x: f32, window: f32) {
+    if s.tab_held is .None { return }
+    let p = s.active
+    let held = s.tab_held ?? 0
+    let count = s.panes[p].tabs.len()
+    if held >= count { return }
+    // Where view.blood puts the tabs: see spot_at in drag.blood.
+    let step: f32 = tab_width(window, count) + 6.0
+    let slot = if x > 50.0 { ((x - 50.0) / step).to_u64() } else { 0 }
+    let to = if slot < count { slot } else { count - 1 }
+    let pins = s.pins_in(p)
+    if s.panes[p].tabs[held].pinned {
+        if to >= pins { to = pins - 1 }
+    } else if to < pins {
+        to = pins
+    }
+    while held < to {
+        s.panes[p].tabs.swap(held, held + 1)
+        held += 1
+    }
+    while held > to {
+        s.panes[p].tabs.swap(held, held - 1)
+        held -= 1
+    }
+    s.tab_held = .Some(held)
+    s.panes[p].tab = held
+}
+
+fn grid_lines(s: State, p: u64, first: u64, end: u64, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let across = s.cols_at(p, v.vp().w)
+    let wide = cell_across(s.pane_w(p, v.vp().w), s.cell_w())
+    let len = s.panes[p].tabs[s.tab_of(p)].shown.len()
+    let line = first / across
+    let stop = (if end + across * 2 < len { end + across * 2 } else { len } + across - 1) / across
+    let at = ui.ListAt { first: line, end: stop, anchor: line, top: 0.0 - s.off_of(p), sticky: .None, count: (len + across - 1) / across }
+    v.list("lines", ui.Box { w: .Fill, h: .Fill }, at) { mut v =>
+        for n in line..stop {
+            v.row_ix(n, ui.Box { h: .Fixed { pt: s.cell_h() } }) { mut v =>
+                let to = if (n + 1) * across < len { (n + 1) * across } else { len }
+                let widths = if s.prefs.view == 3 { photo_widths(s, p, n * across, across, s.pane_w(p, v.vp().w) - 26.0) } else { [] }
+                for row in (n * across)..to {
+                    let w = if s.prefs.view == 3 && row - n * across < widths.len() { widths[row - n * across] } else { wide }
+                    grid_cell(s, p, row, page, w, mut v)
+                }
+            }
+        }
+    }
+}
+
+fn grid_cell(s: State, p: u64, row: u64, page: u64, wide: f32, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let k = s.panes[p].tabs[i].shown[row]
+    let at_cursor = s.panes[p].tabs[i].cursor == row && s.active == p
+    let marked = s.panes[p].tabs[i].items[k].marked
+    let dir = s.panes[p].tabs[i].items[k].dir
+    let dim = s.panes[p].tabs[i].items[k].hidden
+    let on = marked || (at_cursor && !s.panes[p].tabs[i].picking)
+    let cell = v.style(ui.Style {
+        bg: .Some(if on { paint(PICKED) } else { clear() })
+        hover_bg: .Some(paint(if on { PICKED } else { HOVER }))
+        border: .Some(if at_cursor { ui.Color.from_rgb(bloodyfiles.Win.tint(ACCENT), 0.45) } else if marked { paint(BORDER) } else { clear() })
+        border_w: 1.0
+        radius: 6.0
+    })
+    v.col_ix(row, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: s.cell_h() }, pad: ui.Insets.all(4.0) }) { mut v =>
+    v.col("tile", ui.Box { w: .Fixed { pt: wide - 8.0 }, h: .Fixed { pt: s.cell_h() - 8.0 }, gap: 6.0, align: .Center, style: cell, pad: pad(4.0, 8.0, 4.0, 4.0) }) { mut v =>
+        let name = s.panes[p].tabs[i].items[k].name.clone()
+        let path = join_path(s.panes[p].tabs[i].dir, name)
+        let thumb = thumb_want(s, path, name, dir, s.panes[p].tabs[i].items[k].modified)
+        let photos = s.prefs.view == 3
+        let big = if thumb.is_empty() { "" } else if photos { "x:$thumb" } else { "g:$thumb" }
+        let art_w: f32 = if photos { wide - 20.0 } else { 96.0 }
+        let art_h: f32 = if photos { 126.0 } else { 54.0 }
+        let (kind, _) = icon_want(path, name, dir)
+        let icon_key = "big:$kind"
+        v.col("art", ui.Box { w: .Fixed { pt: art_w }, h: .Fixed { pt: art_h }, align: .Center, justify: .Center }) { mut v =>
+            if have(s, big) {
+                picture(s, mut v, "i", big, fit(s, big, art_w, art_h))
+            } else if have(s, icon_key) {
+                picture(s, mut v, "i", icon_key, ui.Size { w: 48.0, h: 48.0 })
+            } else if dir {
+                icon(mut v, "i", .Folder, 48.0, FOLDER)
+            } else {
+                icon(mut v, "i", file_icon(name), 40.0, SECOND)
+            }
+        }
+        let name_ink = ink(mut v, if dim { THIRD } else { TEXT }, 12.0)
+        let renaming = at_cursor && s.prompt == .Rename
+        let label = if renaming { "" } else { shown_name(name, dir, s.prefs.extensions == 1) }
+        let short = one_line(mut v, label, wide - 20.0, 12.0)
+        v.text("t", short, name_ink)
+    }
+    let held = s.press is .Some(_)
+    v.on_input({ move ev =>
+        match ev.kind {
+            .Down { button, clicks } => {
+                if button == .Left {
+                    ui.Reply.Send(Msg.Down { pane: p, row, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y, count: clicks, ctrl: ev.mods.cmd, shift: ev.mods.shift })
+                } else if button == .Right {
+                    ui.Reply.Send(Msg.RowMenu { pane: p, row, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y })
+                } else {
+                    ui.Reply.Pass
+                }
+            }
+            .Move => if held { ui.Reply.Send(Msg.Moved { x: ev.rect.x + ev.x, y: ev.rect.y + ev.y }) } else { .Pass }
+            .Up { button: _ } => if held { ui.Reply.Send(Msg.Release) } else { .Pass }
+            .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.Wheel { pane: p, dy, page })
+            _ => .Pass
+        }
+    })
+    }
+}
+
+fn type_keys(mut v: ui.View<Msg>) {
+    let shift = ui.Mods { shift: true }
+    v.key(.Char { ch: 'a' }, ui.Mods {}, .TypeJump { text: "a" })
+    v.key(.Char { ch: 'b' }, ui.Mods {}, .TypeJump { text: "b" })
+    v.key(.Char { ch: 'c' }, ui.Mods {}, .TypeJump { text: "c" })
+    v.key(.Char { ch: 'd' }, ui.Mods {}, .TypeJump { text: "d" })
+    v.key(.Char { ch: 'e' }, ui.Mods {}, .TypeJump { text: "e" })
+    v.key(.Char { ch: 'f' }, ui.Mods {}, .TypeJump { text: "f" })
+    v.key(.Char { ch: 'g' }, ui.Mods {}, .TypeJump { text: "g" })
+    v.key(.Char { ch: 'h' }, ui.Mods {}, .TypeJump { text: "h" })
+    v.key(.Char { ch: 'i' }, ui.Mods {}, .TypeJump { text: "i" })
+    v.key(.Char { ch: 'j' }, ui.Mods {}, .TypeJump { text: "j" })
+    v.key(.Char { ch: 'k' }, ui.Mods {}, .TypeJump { text: "k" })
+    v.key(.Char { ch: 'l' }, ui.Mods {}, .TypeJump { text: "l" })
+    v.key(.Char { ch: 'm' }, ui.Mods {}, .TypeJump { text: "m" })
+    v.key(.Char { ch: 'n' }, ui.Mods {}, .TypeJump { text: "n" })
+    v.key(.Char { ch: 'o' }, ui.Mods {}, .TypeJump { text: "o" })
+    v.key(.Char { ch: 'p' }, ui.Mods {}, .TypeJump { text: "p" })
+    v.key(.Char { ch: 'q' }, ui.Mods {}, .TypeJump { text: "q" })
+    v.key(.Char { ch: 'r' }, ui.Mods {}, .TypeJump { text: "r" })
+    v.key(.Char { ch: 's' }, ui.Mods {}, .TypeJump { text: "s" })
+    v.key(.Char { ch: 't' }, ui.Mods {}, .TypeJump { text: "t" })
+    v.key(.Char { ch: 'u' }, ui.Mods {}, .TypeJump { text: "u" })
+    v.key(.Char { ch: 'v' }, ui.Mods {}, .TypeJump { text: "v" })
+    v.key(.Char { ch: 'w' }, ui.Mods {}, .TypeJump { text: "w" })
+    v.key(.Char { ch: 'x' }, ui.Mods {}, .TypeJump { text: "x" })
+    v.key(.Char { ch: 'y' }, ui.Mods {}, .TypeJump { text: "y" })
+    v.key(.Char { ch: 'z' }, ui.Mods {}, .TypeJump { text: "z" })
+    v.key(.Char { ch: '0' }, ui.Mods {}, .TypeJump { text: "0" })
+    v.key(.Char { ch: '1' }, ui.Mods {}, .TypeJump { text: "1" })
+    v.key(.Char { ch: '2' }, ui.Mods {}, .TypeJump { text: "2" })
+    v.key(.Char { ch: '3' }, ui.Mods {}, .TypeJump { text: "3" })
+    v.key(.Char { ch: '4' }, ui.Mods {}, .TypeJump { text: "4" })
+    v.key(.Char { ch: '5' }, ui.Mods {}, .TypeJump { text: "5" })
+    v.key(.Char { ch: '6' }, ui.Mods {}, .TypeJump { text: "6" })
+    v.key(.Char { ch: '7' }, ui.Mods {}, .TypeJump { text: "7" })
+    v.key(.Char { ch: '8' }, ui.Mods {}, .TypeJump { text: "8" })
+    v.key(.Char { ch: '9' }, ui.Mods {}, .TypeJump { text: "9" })
+    v.key(.Char { ch: '.' }, ui.Mods {}, .TypeJump { text: "." })
+    v.key(.Char { ch: '_' }, ui.Mods {}, .TypeJump { text: "_" })
+    v.key(.Char { ch: '-' }, ui.Mods {}, .TypeJump { text: "-" })
+    v.key(.Char { ch: 'A' }, shift, .TypeJump { text: "a" })
+    v.key(.Char { ch: 'B' }, shift, .TypeJump { text: "b" })
+    v.key(.Char { ch: 'C' }, shift, .TypeJump { text: "c" })
+    v.key(.Char { ch: 'D' }, shift, .TypeJump { text: "d" })
+    v.key(.Char { ch: 'E' }, shift, .TypeJump { text: "e" })
+    v.key(.Char { ch: 'F' }, shift, .TypeJump { text: "f" })
+    v.key(.Char { ch: 'G' }, shift, .TypeJump { text: "g" })
+    v.key(.Char { ch: 'H' }, shift, .TypeJump { text: "h" })
+    v.key(.Char { ch: 'I' }, shift, .TypeJump { text: "i" })
+    v.key(.Char { ch: 'J' }, shift, .TypeJump { text: "j" })
+    v.key(.Char { ch: 'K' }, shift, .TypeJump { text: "k" })
+    v.key(.Char { ch: 'L' }, shift, .TypeJump { text: "l" })
+    v.key(.Char { ch: 'M' }, shift, .TypeJump { text: "m" })
+    v.key(.Char { ch: 'N' }, shift, .TypeJump { text: "n" })
+    v.key(.Char { ch: 'O' }, shift, .TypeJump { text: "o" })
+    v.key(.Char { ch: 'P' }, shift, .TypeJump { text: "p" })
+    v.key(.Char { ch: 'Q' }, shift, .TypeJump { text: "q" })
+    v.key(.Char { ch: 'R' }, shift, .TypeJump { text: "r" })
+    v.key(.Char { ch: 'S' }, shift, .TypeJump { text: "s" })
+    v.key(.Char { ch: 'T' }, shift, .TypeJump { text: "t" })
+    v.key(.Char { ch: 'U' }, shift, .TypeJump { text: "u" })
+    v.key(.Char { ch: 'V' }, shift, .TypeJump { text: "v" })
+    v.key(.Char { ch: 'W' }, shift, .TypeJump { text: "w" })
+    v.key(.Char { ch: 'X' }, shift, .TypeJump { text: "x" })
+    v.key(.Char { ch: 'Y' }, shift, .TypeJump { text: "y" })
+    v.key(.Char { ch: 'Z' }, shift, .TypeJump { text: "z" })
+}
+
+pub fn photo_widths(s: State, p: u64, from: u64, across: u64, room: f32) -> Vec<f32> needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let len = s.panes[p].tabs[i].shown.len()
+    let shapes: Vec<f32> = []
+    let total: f32 = 0.0
+    for row in from..(if from + across < len { from + across } else { len }) {
+        let k = s.panes[p].tabs[i].shown[row]
+        let name = s.panes[p].tabs[i].items[k].name.clone()
+        let dir = s.panes[p].tabs[i].items[k].dir
+        let thumb = thumb_want(s, join_path(s.panes[p].tabs[i].dir, name), name, dir, s.panes[p].tabs[i].items[k].modified)
+        let key = "x:$thumb"
+        let shape: f32 = 1.0
+        if !thumb.is_empty() && s.sizes.contains_str(key) {
+            let packed = s.sizes.get(key) ?? 0
+            let w = (packed >> 32).to_f32()
+            let h = (packed & 0xFFFFFFFF).to_f32()
+            if w >= 1.0 && h >= 1.0 { shape = w / h }
+        }
+        if shape < 0.6 { shape = 0.6 }
+        if shape > 2.4 { shape = 2.4 }
+        shapes.push(shape)
+        total += shape
+    }
+    let least = across.to_f32() * 1.2
+    if shapes.len() < across && total < least { total = least }
+    let out: Vec<f32> = []
+    for n in 0..shapes.len() { out.push(room * shapes[n] / total) }
+    out
+}
+
+pub fn State.spot(s: State, x: f32, y: f32, w: f32, h: f32) -> Spot needs { bloodyfiles.Win } {
+    let spot = spot_at(x, y, s.shape(w, h))
+    if s.prefs.view != 3 { return spot }
+    if spot is .Row { pane, line } {
+        let across = s.cols_at(pane, w)
+        let start = line - line % across
+        let left: f32 = (if s.sidebar_on { 232.0 } else { 8.0 }) + s.trail_w()
+        let from = if pane == 0 { left + 9.0 } else { left + s.pane_w(0, w) + SPLIT_W + 9.0 }
+        let widths = photo_widths(s, pane, s.first_row(pane) + start, across, s.pane_w(pane, w) - 26.0)
+        let edge = from
+        for n in 0..widths.len() {
+            edge += widths[n]
+            if x < edge { return .Row { pane, line: start + n } }
+        }
+        return .Pane { pane }
+    }
+    spot
+}

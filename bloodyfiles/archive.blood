@@ -1,0 +1,218 @@
+namespace bloodyfiles
+
+pub fn is_archive(name: str) -> bool {
+    match extension(name).lower() {
+        "zip" | "7z" | "rar" | "tar" | "gz" | "tgz" | "bz2" | "tbz2" | "xz" | "txz" | "zst" | "iso" | "cab" => true
+        _ => false
+    }
+}
+
+/// A path as one argument of a command line. A trailing backslash would escape the quote.
+pub fn quoted(path: str) -> str {
+    if path.ends_with("\\") { "\"$path.\"" } else { "\"$path\"" }
+}
+
+pub fn stem_of(name: str) -> str {
+    let e = extension(name)
+    if e.is_empty() { return name.clone() }
+    let stem = name[0..name.len() - e.len() - 1].clone()
+    if extension(stem).lower() == "tar" { return stem[0..stem.len() - 4].clone() }
+    stem
+}
+
+pub struct Arc {
+    pub inside: str
+    pub archive: str
+    pub saved: u64
+    pub seen: u64
+}
+
+pub fn writable_archive(name: str) -> bool {
+    let n = name.lower()
+    n.ends_with(".zip") || n.ends_with(".7z") || n.ends_with(".tar") || n.ends_with(".tar.gz") || n.ends_with(".tgz") || n.ends_with(".tar.bz2") || n.ends_with(".tbz2") || n.ends_with(".tar.xz") || n.ends_with(".txz") || n.ends_with(".tar.zst")
+}
+
+fn arc_start(op: u32, a: str, b: str) -> bool needs { bloodyfiles.Win } {
+    let x = std.bytes.of_str(a)
+    let y = std.bytes.of_str(b)
+    bloodyfiles.Win.arc_start(op, x.view_of(), y.view_of()) == 0
+}
+
+fn stamp_of(path: str) -> u64 needs { bloodyfiles.Win } {
+    let bytes = std.bytes.of_str(path)
+    bloodyfiles.Win.tree_stamp(bytes.view_of())
+}
+
+fn unpack_root(path: str, size: u64, modified: i64, run: u64) -> str needs { std.sys.Env } {
+    let h: u64 = 1469598103934665603
+    for i in 0..path.len() { h = (h ^ path.byte(i).to_u64()).wrapping_mul(1099511628211) }
+    h = (h ^ size).wrapping_mul(1099511628211)
+    h = (h ^ run).wrapping_mul(1099511628211)
+    let temp = std.sys.Env.var("TEMP") ?? "C:\\Windows\\Temp"
+    "$temp\\Bloodyfiles\\${h % 1000000000000}-$modified"
+}
+
+pub fn State.open_archive(mut s: State, path: str, size: u64, modified: i64) needs { std.sys.Fs, std.sys.Env, bloodyfiles.Win } {
+    if extension(path).lower() == "iso" {
+        let bytes = std.bytes.of_str(path)
+        let letter = bloodyfiles.Win.iso_mount(bytes.view_of())
+        if letter != 0 {
+            let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+            let at = (letter - 65).to_u64()
+            let drive = "${letters[at..at + 1]}:\\"
+            let _ = s.arc_roots.insert(drive.clone(), parent_path(path))
+            s.go(drive)
+            return
+        }
+    }
+    if s.run == 0 { s.run = std.perf.now_ns() }
+    let inside = join_path(unpack_root(path, size, modified, s.run), stem_of(base_name(path)))
+    if on_disk(inside.clone()) {
+        let _ = s.arc_roots.insert(inside.clone(), parent_path(path))
+        s.go(inside)
+        return
+    }
+    if !arc_start(1, path, "$inside.part") {
+        s.note = "Wait for the running operation to finish first"
+        return
+    }
+    s.tool_job = 1
+    s.tool_from = "$inside.part"
+    s.tool_to = inside
+    s.arc_opening = path.clone()
+    let _ = s.arc_roots.insert(s.tool_to.clone(), parent_path(path))
+    s.note = "Opening ${base_name(path)}..."
+}
+
+pub fn State.extract_here(mut s: State, path: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let dir = parent_path(path)
+    let stem = stem_of(base_name(path))
+    let to = join_path(dir, stem)
+    let n: u64 = 2
+    while on_disk(to.clone()) {
+        to = join_path(dir, "$stem ($n)")
+        n += 1
+    }
+    if !arc_start(1, path, to) {
+        s.note = "Wait for the running operation to finish first"
+        return
+    }
+    s.tool_job = 2
+    s.note = "Extracting..."
+}
+
+pub fn State.compress(mut s: State, paths: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let dir = ""
+    let first = ""
+    for path in paths.split("\n") {
+        if path.is_empty() { continue }
+        if first.is_empty() {
+            dir = parent_path(path)
+            first = base_name(path)
+        }
+    }
+    if first.is_empty() || dir.is_empty() { return }
+    let stem = stem_of(first)
+    let to = join_path(dir, "$stem.zip")
+    let n: u64 = 2
+    while on_disk(to.clone()) {
+        to = join_path(dir, "$stem ($n).zip")
+        n += 1
+    }
+    if !arc_start(4, to, paths) {
+        s.note = "Wait for the running operation to finish first"
+        return
+    }
+    s.tool_job = 3
+    s.note = "Compressing..."
+}
+
+pub fn State.follow_arcs(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.arcs.is_empty() || s.tool_job != 0 || bloodyfiles.Win.pending() > 0 { return }
+    let now = std.perf.now_ns()
+    if now - s.arc_looked < 700_000_000 { return }
+    s.arc_looked = now
+    for k in 0..s.arcs.len() {
+        let stamp = stamp_of(s.arcs[k].inside.clone())
+        if stamp == 0 || stamp == s.arcs[k].saved { continue }
+        if stamp != s.arcs[k].seen {
+            s.arcs[k].seen = stamp
+            continue
+        }
+        let archive = s.arcs[k].archive.clone()
+        if !writable_archive(archive) {
+            s.arcs[k].saved = stamp
+            s.note = "${base_name(archive)} can only be read: the change stays in this copy"
+            continue
+        }
+        if arc_start(2, archive, s.arcs[k].inside.clone()) {
+            s.tool_job = 5
+            s.arcs[k].saved = stamp
+            s.note = "Saving into ${base_name(archive)}..."
+        }
+        return
+    }
+}
+
+pub fn State.follow_tools(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.tool_job != 0 && bloodyfiles.Win.arc_state(0) != 1 {
+        let job = s.tool_job
+        let ok = bloodyfiles.Win.arc_state(0) == 2
+        s.tool_job = 0
+        if !ok {
+            s.note = if bloodyfiles.Win.arc_locked() == 1 {
+                "That archive is protected with a password"
+            } else if job == 5 {
+                "The archive could not be saved; it is as it was"
+            } else {
+                "That did not work"
+            }
+        } else if job == 1 {
+            let a = std.bytes.of_str(s.tool_from)
+            let b = std.bytes.of_str(s.tool_to)
+            if bloodyfiles.Win.rename_new(a.view_of(), b.view_of()) == 0 {
+                let to = s.tool_to.clone()
+                let archive = s.arc_opening.clone()
+                // With something left out, writing it back would lose that.
+                if !writable_archive(archive) {
+                    s.note = "A copy to look through: this kind of archive cannot be changed"
+                } else if bloodyfiles.Win.arc_lossy() == 1 {
+                    s.note = "Some entries could not be unpacked, so changes will not be saved back"
+                } else {
+                    let stamp = stamp_of(to)
+                    s.arcs.push(Arc { inside: to.clone(), archive: move archive, saved: stamp, seen: stamp })
+                    s.note = "Changes here are saved into the archive"
+                }
+                s.go(to)
+            } else {
+                s.note = "That did not work"
+            }
+        } else if job == 5 {
+            s.note = "Saved into the archive; the old one is in the Recycle Bin"
+        } else {
+            s.note = if job == 2 { "Extracted" } else if job == 3 { "Compressed" } else { "Done" }
+            s.reload_all()
+        }
+    }
+    s.follow_arcs()
+    if s.listing_waits && bloodyfiles.Win.arc_state(1) != 1 {
+        s.listing_waits = false
+        let text = "Cannot read this archive"
+        if bloodyfiles.Win.arc_state(1) == 2 {
+            let bytes: Vec<u8> = []
+            for i in 0..bloodyfiles.Win.arc_len(1) { bytes.push(bloodyfiles.Win.arc_byte(1, i).to_u8()) }
+            text = std.text.from_utf8_lossy(bytes.view_of())
+        }
+        s.listing = text
+        s.settle()
+    }
+}
+
+pub fn State.list_archive(mut s: State, path: str) -> str needs { bloodyfiles.Win } {
+    if s.listing_for != path {
+        s.listing_for = path.clone()
+        s.listing = ""
+        s.listing_waits = arc_start(3, path, "")
+    }
+    s.listing.clone()
+}

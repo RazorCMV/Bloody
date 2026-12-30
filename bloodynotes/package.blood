@@ -1,0 +1,17 @@
+Package {
+    name: "bloodynotes"
+    version: "0.1.0"
+    entry: "bloodynotes.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["blood_bn_*"]
+        windows: Link {
+            c_sources: ["win/notes.c"]
+            c_flags: ["-DUNICODE", "-D_UNICODE"]
+            libs: ["user32", "gdi32", "shell32", "comdlg32", "comctl32", "ole32", "uuid"]
+        }
+    } }
+}

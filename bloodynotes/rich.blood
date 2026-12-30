@@ -1,0 +1,337 @@
+namespace bloodynotes
+
+pub const BOLD: u8 = 1
+pub const ITALIC: u8 = 2
+pub const STRIKE: u8 = 4
+pub const LINK: u8 = 8
+
+pub const M_BOLD: u8 = 1
+pub const M_ITALIC: u8 = 2
+pub const M_STRIKE: u8 = 3
+/// A link is M_LINK text M_URL address M_END.
+pub const M_LINK: u8 = 4
+pub const M_URL: u8 = 5
+pub const M_END: u8 = 6
+pub const M_HEAD: u8 = 14
+pub const M_ROW: u8 = 30
+pub const M_CELL: u8 = 31
+pub const M_BREAK: u8 = 29
+
+pub const TABLE_LINE: f32 = 1.35
+pub const TABLE_ROW: f32 = 1.7
+
+pub fn is_line_mark(c: u8) -> bool { c == M_ROW || (c >= M_HEAD && c < M_HEAD + 6) }
+
+pub fn is_mark(c: u8) -> bool { (c >= 1 && c <= 6) || c == M_CELL || c == M_BREAK || is_line_mark(c) }
+
+pub fn level_of(b: [u8]) -> u64 {
+    if b.len() > 0 && b[0] >= M_HEAD && b[0] < M_HEAD + 6 { (b[0] - M_HEAD).to_u64() + 1 } else { 0 }
+}
+
+pub fn is_row(b: [u8]) -> bool { b.len() > 0 && b[0] == M_ROW }
+
+pub fn scale_of(level: u64) -> f32 {
+    match level {
+        1 => 1.9
+        2 => 1.6
+        3 => 1.4
+        4 => 1.25
+        5 => 1.12
+        6 => 1.05
+        _ => 1.0
+    }
+}
+
+pub fn style_bit(mark: u8) -> u8 {
+    if mark == M_BOLD { BOLD } else if mark == M_ITALIC { ITALIC } else if mark == M_STRIKE { STRIKE } else { 0 }
+}
+
+pub struct Parsed {
+    pub level: u64 = 0
+    pub table: bool = false
+    pub style: Vec<u8> = []
+    pub hide: Vec<bool> = []
+}
+
+pub fn parse(b: [u8]) -> Parsed {
+    let p = Parsed { level: level_of(b), table: is_row(b) }
+    let on: u8 = 0
+    let url = false
+    let link = false
+    for i in 0..b.len() {
+        let c = b[i]
+        let hide = url || is_mark(c)
+        if c == M_URL { url = true }
+        if c == M_END { url = false }
+        if c == M_LINK { link = true }
+        if c == M_URL || c == M_END { link = false }
+        on = on ^ style_bit(c)
+        if c == M_CELL { on = 0 }
+        p.hide.push(hide)
+        p.style.push(on | (if p.level > 0 { BOLD } else { 0 }) | (if link { LINK } else { 0 }))
+    }
+    p
+}
+
+pub fn cell_count(b: [u8]) -> u64 {
+    let n: u64 = 1
+    for c in b { if c == M_CELL { n += 1 } }
+    n
+}
+
+pub fn row_parts(b: [u8]) -> u64 {
+    let most: u64 = 1
+    let n: u64 = 1
+    for c in b {
+        if c == M_CELL { n = 1 }
+        if c == M_BREAK { n += 1 }
+        if n > most { most = n }
+    }
+    most
+}
+
+pub fn part_of(b: [u8], off: u64) -> u64 {
+    let n: u64 = 0
+    for i in 0..off {
+        if i >= b.len() { break }
+        if b[i] == M_CELL { n = 0 }
+        if b[i] == M_BREAK { n += 1 }
+    }
+    n
+}
+
+fn widest_cell(b: [u8]) -> u64 {
+    let widest: u64 = 0
+    let from: u64 = 1
+    for i in 1..b.len() + 1 {
+        if i == b.len() || b[i] == M_CELL || b[i] == M_BREAK {
+            let w = column_of(b, from, i)
+            if w > widest { widest = w }
+            from = i + 1
+        }
+    }
+    widest
+}
+
+pub struct Run {
+    pub col: u64
+    pub cols: u64
+    pub text: str
+    pub style: u8
+}
+
+pub struct Screen {
+    pub row: u64
+    pub sub: u64
+    pub from: u64
+    pub to: u64
+    pub len: u64
+    pub last: bool
+    pub level: u64
+    pub table: bool
+    pub cells: u64
+    pub cell_w: u64
+    pub wide: u64
+    pub bytes: Vec<u8>
+    pub runs: Vec<Run>
+    pub map: Vec<(u64, u64)>
+    pub skip: u64
+    pub y: f32
+    pub h: f32
+    pub part: u64
+    pub parts: u64
+}
+
+pub fn Screen.col_of(s: Screen, pos: u64) -> u64 {
+    let last: u64 = 0
+    for (col, off) in s.map {
+        if off >= pos { return col }
+        last = col
+    }
+    last
+}
+
+pub fn Screen.off_at(s: Screen, col: f32) -> u64 {
+    let best: u64 = if s.table { 1 } else { s.from }
+    let gap: f32 = 1_000_000_000.0
+    let lo: u64 = 0
+    let hi: u64 = 1_000_000_000
+    if s.table && s.cell_w > 0 {
+        let at = (if col < 0.0 { 0.0 } else { col }).to_u64() + s.skip
+        let k = u64_min(at / s.cell_w, s.cells - 1)
+        lo = k * s.cell_w
+        hi = lo + s.cell_w
+    }
+    for (c, off) in s.map {
+        if s.table && (c + s.skip < lo || c + s.skip >= hi) { continue }
+        let d: f32 = if c.to_f32() > col { c.to_f32() - col } else { col - c.to_f32() }
+        if d < gap {
+            gap = d
+            best = off
+        }
+    }
+    best
+}
+
+fn compose(b: [u8], p: Parsed, tint: [u8], from: u64, to: u64, rich: bool, hcol: u64, count: u64, cell_w: u64, part: u64) -> (Vec<Run>, Vec<(u64, u64)>) {
+    let runs: Vec<Run> = []
+    let map: Vec<(u64, u64)> = []
+    let text: Vec<u8> = []
+    let start: u64 = 0
+    let style: u8 = 0
+    let col: u64 = 0
+    let shown: u64 = 0
+    let cell: u64 = 0
+    let table = rich && p.table
+    if table { col = 1 }
+    let seg: u64 = 0
+    let i = from
+    while i < to && i < b.len() {
+        let (n, w) = glyph(b, i, col)
+        if table && b[i] == M_BREAK {
+            if seg == part {
+                if col >= hcol && col - hcol <= count { map.push((col - hcol, i)) }
+                if text.len() > 0 {
+                    runs.push(Run { col: start, cols: shown - start, text: std.text.from_utf8_lossy(text.view_of()), style })
+                    text = []
+                }
+            }
+            seg += 1
+            if seg == part { col = cell * cell_w + 1 }
+            i += 1
+            continue
+        }
+        if table && b[i] == M_CELL {
+            if seg <= part && col >= hcol && col - hcol <= count { map.push((col - hcol, i)) }
+            seg = 0
+            if text.len() > 0 {
+                runs.push(Run { col: start, cols: shown - start, text: std.text.from_utf8_lossy(text.view_of()), style })
+                text = []
+            }
+            cell += 1
+            col = cell * cell_w + 1
+            i += 1
+            continue
+        }
+        if (rich && p.hide[i]) || (table && seg != part) {
+            i += n
+            continue
+        }
+        if col >= hcol + count { break }
+        if col >= hcol {
+            // The colour class sits above the four style bits.
+            let now: u8 = if rich { p.style[i] } else if i < tint.len() { tint[i] * 16 } else { 0 }
+            if now != style && text.len() > 0 {
+                runs.push(Run { col: start, cols: shown - start, text: std.text.from_utf8_lossy(text.view_of()), style })
+                text = []
+            }
+            if text.len() == 0 {
+                start = col - hcol
+                shown = start
+            }
+            style = now
+            map.push((col - hcol, i))
+            if b[i] == '\t' {
+                for _ in 0..w { text.push(' ') }
+            } else if b[i] < 0x20 {
+                for _ in 0..w { text.push(' ') }
+            } else {
+                for k in 0..n { text.push(b[i + k]) }
+            }
+            shown += w
+        }
+        i += n
+        col += w
+    }
+    if text.len() > 0 { runs.push(Run { col: start, cols: shown - start, text: std.text.from_utf8_lossy(text.view_of()), style }) }
+    if !table || seg <= part { map.push((if col >= hcol { col - hcol } else { 0 }, i)) }
+    (runs, map)
+}
+
+pub fn row_wrap(b: [u8], wrap: u64, rich: bool) -> u64 {
+    if wrap == 0 || !rich { return wrap }
+    if is_row(b) { return 0 }
+    let level = level_of(b)
+    if level == 0 { return wrap }
+    let w = (wrap.to_f32() / scale_of(level)).to_u64()
+    if w < 4 { 4 } else { w }
+}
+
+pub fn height_of(b: [u8], rich: bool) -> f32 {
+    if !rich { return 1.0 }
+    if !is_row(b) { return scale_of(level_of(b)) }
+    let parts = row_parts(b)
+    if parts == 1 { TABLE_ROW } else { TABLE_LINE * parts.to_f32() }
+}
+
+pub fn Doc.screen(d: Doc, wrap: u64, cols: u64, high: f32, line_h: f32, colours: bool = false) -> Vec<Screen> needs { bloodynotes.Native } {
+    let out: Vec<Screen> = []
+    let most = (high / line_h).to_u64() + 2
+    let lines = d.lines(most, wrap)
+    let widths: Vec<u64> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        if !d.rich || !is_row(lines[i].bytes.view_of()) {
+            widths.push(0)
+            i += 1
+            continue
+        }
+        let end = i
+        let cells: u64 = 1
+        let widest: u64 = 0
+        while end < lines.len() && is_row(lines[end].bytes.view_of()) {
+            cells = u64_max(cells, cell_count(lines[end].bytes.view_of()))
+            widest = u64_max(widest, widest_cell(lines[end].bytes.view_of()))
+            end += 1
+        }
+        let each = u64_max((if cols > 2 { cols - 1 } else { 2 }) / cells, widest + 3)
+        for _ in i..end { widths.push(each) }
+        i = end
+    }
+    let ext = if colours && !d.rich { lang_of(d.path) } else { "" }
+    let speak = lang(ext.clone())
+    let state = IN_CODE
+    let tint: Vec<u8> = []
+    let tinted: u64 = NONE
+    if !ext.is_empty() && lines.len() > 0 && lines[0].row > 0 {
+        let above = lines[0].row
+        let from = d.row_start(if above > LOOK_BACK { above - LOOK_BACK } else { 0 })
+        let back = d.read(from, above - from)
+        let part: Vec<u8> = []
+        for k in 0..back.len() {
+            if back[k] == '\n' {
+                state = colour_line(speak, part.view_of(), state, mut tint)
+                part.clear()
+            } else {
+                part.push(back[k])
+            }
+        }
+    }
+    let y: f32 = 0.0
+    for i in 0..lines.len() {
+        if y >= high { break }
+        if !ext.is_empty() && lines[i].row != tinted {
+            state = colour_line(speak, lines[i].bytes.view_of(), state, mut tint)
+            tinted = lines[i].row
+        }
+        let p = if d.rich { parse(lines[i].bytes.view_of()) } else { Parsed {} }
+        let parts: u64 = if p.table { row_parts(lines[i].bytes.view_of()) } else { 1 }
+        let h: f32 = (line_h * height_of(lines[i].bytes.view_of(), d.rich) / parts.to_f32()).to_u64().to_f32()
+        let count = if d.rich && p.level > 0 { (cols.to_f32() / scale_of(p.level)).to_u64() + 1 } else { cols + 1 }
+        let skip = if wrap > 0 && !p.table { 0 } else { d.hcol }
+        let cells = if p.table { cell_count(lines[i].bytes.view_of()) } else { 0 }
+        for part in 0..parts {
+        let p = if d.rich { parse(lines[i].bytes.view_of()) } else { Parsed {} }
+        let (runs, map) = compose(lines[i].bytes.view_of(), p, tint.view_of(), lines[i].from, lines[i].to, d.rich, skip, count, widths[i], part)
+        let wide = if p.table { cells * widths[i] + 1 } else if wrap > 0 { 0 } else { column_of(lines[i].bytes.view_of(), 0, lines[i].bytes.len()) }
+        out.push(Screen {
+            row: lines[i].row, sub: lines[i].sub, from: lines[i].from, to: lines[i].to, len: lines[i].bytes.len(), last: lines[i].last
+            level: p.level, table: p.table, cells, cell_w: widths[i], wide, bytes: lines[i].bytes.clone(), runs, map, skip, y, h, part, parts
+        })
+        y += h
+        }
+    }
+    out
+}
+
+pub fn u64_max(a: u64, b: u64) -> u64 { if a > b { a } else { b } }

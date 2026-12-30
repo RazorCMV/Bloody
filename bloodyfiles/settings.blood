@@ -1,0 +1,255 @@
+namespace bloodyfiles
+
+struct Entry0 {
+    kind: u32
+    title: str = ""
+    note: str = ""
+    opt: Opt = .Glass
+    choices: str = ""
+}
+
+fn section(mut out: Vec<Entry0>, title: str) { out.push(Entry0 { kind: 0, title: title.clone() }) }
+fn part(mut out: Vec<Entry0>, title: str) { out.push(Entry0 { kind: 1, title: title.clone() }) }
+fn toggle(mut out: Vec<Entry0>, opt: Opt, title: str, note: str) { out.push(Entry0 { kind: 2, opt, title: title.clone(), note: note.clone() }) }
+fn pick(mut out: Vec<Entry0>, opt: Opt, title: str, note: str, choices: str) { out.push(Entry0 { kind: 2, opt, title: title.clone(), note: note.clone(), choices: choices.clone() }) }
+
+pub fn page_entries() -> Vec<Entry0> {
+    let out: Vec<Entry0> = []
+    section(mut out, "General")
+    part(mut out, "Startup")
+    pick(mut out, .StartLast, "When Bloodyfiles starts", "The folder it opens", "Home folder|Last folder")
+    part(mut out, "Opening")
+    pick(mut out, .SingleClick, "Open items with", "How a file or folder is opened", "Double click|Single click")
+    toggle(mut out, .TextInNotes, "Text files open in Bloodynotes", "Text, Markdown, logs and settings files")
+
+    section(mut out, "Appearance")
+    part(mut out, "Window")
+    pick(mut out, .Theme, "Theme", "The colours of the whole window", "Ember|Crimson|Graphite|Midnight|Forest")
+    toggle(mut out, .Glass, "Glass window", "Windows Acrylic behind the window while it has focus")
+    pick(mut out, .Opacity, "Glass strength", "How much shows through", "Clear|Frosted|Dense")
+    toggle(mut out, .StatusBar, "Status bar", "Item counts along the bottom; a running copy always shows")
+    part(mut out, "File list")
+    pick(mut out, .View, "View", "How a folder is shown", "Details|Grid|Columns|Photos")
+    pick(mut out, .Density, "Row height", "Spacing of the file list", "Compact|Normal|Roomy")
+    pick(mut out, .TextSize, "Text size", "Names and columns in the list", "Small|Normal|Large")
+    toggle(mut out, .Stripes, "Striped rows", "Every other row is shaded")
+    toggle(mut out, .RowLines, "Row outlines", "A faint edge around every row")
+    part(mut out, "Sidebar")
+    toggle(mut out, .Sidebar, "Show the sidebar", "Pinned folders and drives")
+    toggle(mut out, .ShowPinned, "Pinned folders", "Desktop, Downloads, Documents and the rest")
+    toggle(mut out, .ShowDrives, "Drives", "One line for each drive")
+    toggle(mut out, .ShowBin, "Recycle Bin", "")
+    part(mut out, "Panes")
+    toggle(mut out, .Dual, "Two panes", "Also F3")
+
+    section(mut out, "Files and folders")
+    part(mut out, "What is shown")
+    toggle(mut out, .Hidden, "Show hidden files", "Files Windows marks as hidden")
+    toggle(mut out, .DotFiles, "Show dot files", "Names that start with a dot, such as .gitignore")
+    toggle(mut out, .Extensions, "Show file extensions", "The .txt in notes.txt")
+    toggle(mut out, .Thumbnails, "Thumbnails in the list", "Small pictures for images and videos")
+    part(mut out, "Sorting")
+    toggle(mut out, .FoldersFirst, "Folders first", "Keep folders above files")
+    pick(mut out, .SortKey, "Sort by", "Also the column headers", "Name|Date|Type|Size")
+    pick(mut out, .SortDesc, "Sort order", "", "Ascending|Descending")
+    part(mut out, "Columns")
+    toggle(mut out, .ColDate, "Date modified column", "")
+    toggle(mut out, .ColType, "Type column", "")
+    toggle(mut out, .ColSize, "Size column", "")
+    pick(mut out, .DateFormat, "Date format", "", "31.12.2026|2026-12-31|12/31/2026")
+    pick(mut out, .Clock, "Time format", "", "24-hour|12-hour")
+    part(mut out, "Scrolling")
+    pick(mut out, .Wheel, "Mouse wheel speed", "How far one notch scrolls the list", "Normal|Fast|Very fast")
+
+    section(mut out, "Copy and delete")
+    part(mut out, "Copying")
+    pick(mut out, .Conflict, "When a file is already there", "For copy and move", "Ask|Replace|Keep both")
+    toggle(mut out, .Verify, "Check every copy", "Reads both files again and compares them byte for byte; copying takes longer")
+    pick(mut out, .Speed, "Speed limit", "Leaves the drive free for other things", "None|10 MB/s|50 MB/s|200 MB/s")
+    part(mut out, "Deleting")
+    toggle(mut out, .ConfirmDelete, "Ask before deleting", "Delete moves things to the Recycle Bin")
+
+    section(mut out, "Search")
+    part(mut out, "Quick search")
+    toggle(mut out, .QuickKey, "Alt+Space from any program", "While Bloodyfiles is open; inside its window Alt+Space always works")
+    toggle(mut out, .Updates, "Update automatically", "Looks at start for a newer signed release and installs it for the next start")
+
+    section(mut out, "Preview")
+    part(mut out, "Preview pane")
+    toggle(mut out, .Details, "Preview pane", "Also F9")
+    pick(mut out, .DetailsSize, "Preview size", "How wide the pane is", "Small|Medium|Large")
+    part(mut out, "Video and music")
+    toggle(mut out, .Autoplay, "Play on selection", "Off shows the first frame")
+    toggle(mut out, .Muted, "Start muted", "")
+    pick(mut out, .Volume, "Volume", "", "25%|50%|75%|100%")
+
+    section(mut out, "About")
+    out.push(Entry0 { kind: 3, title: "Bloodyfiles, a file manager written in Blood.", note: "Icons: Hugeicons. Settings are kept in %APPDATA%\\Bloodyfiles." })
+    out.push(Entry0 { kind: 4 })
+    out
+}
+
+fn entry_tall(kind: u32) -> f32 {
+    if kind == 0 { 40.0 } else if kind == 1 { 26.0 } else if kind == 2 { 52.0 } else if kind == 3 { 52.0 } else { 40.0 }
+}
+
+fn setting_value(s: State, opt: Opt) -> u32 {
+    match opt {
+        .Hidden => if s.show_hidden { 1 } else { 0 }
+        .Sidebar => if s.sidebar_on { 1 } else { 0 }
+        .Details => if s.preview_on { 1 } else { 0 }
+        .Dual => if s.dual { 1 } else { 0 }
+        _ => s.prefs.get(opt)
+    }
+}
+
+fn switch(mut v: ui.View<Msg>, opt: Opt, on: bool) needs { bloodyfiles.Win } {
+    let track = v.style(ui.Style { bg: .Some(paint(if on { DEEP } else { PILL })), border: .Some(paint(if on { DEEP } else { BORDER })), border_w: 1.0, radius: 11.0 })
+    let knob = v.style(ui.Style { bg: .Some(paint(if on { TEXT } else { THIRD })), radius: 7.0 })
+    v.row("switch", ui.Box { w: .Fixed { pt: 42.0 }, h: .Fixed { pt: 22.0 }, align: .Center, style: track, pad: pad(4.0, 0.0, 4.0, 0.0) }) { mut v =>
+        if on { v.space() }
+        v.col("knob", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: knob }) { mut _v => }
+        if !on { v.space() }
+    }
+    v.on_click(.Set { opt, value: if on { 0 } else { 1 } })
+}
+
+fn choices(mut v: ui.View<Msg>, opt: Opt, list: str, at: u32) needs { bloodyfiles.Win } {
+    let holder = v.style(ui.Style { bg: .Some(paint(INPUT)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    v.row("choices", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: 2.0, align: .Center, style: holder, pad: pad(3.0, 0.0, 3.0, 0.0) }) { mut v =>
+        let n: u32 = 0
+        for label in list.split("|") {
+            let on = n == at
+            let st = v.style(ui.Style { bg: .Some(if on { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(if on { PICKED } else { HOVER })), border: .Some(if on { ui.Color.from_rgb(bloodyfiles.Win.tint(ACCENT), 0.45) } else { clear() }), border_w: 1.0, radius: 6.0 })
+            let text = ink(mut v, if on { TEXT } else { SECOND }, 12.0)
+            v.row_ix(n.to_u64(), ui.Box { w: .Hug, h: .Fixed { pt: 26.0 }, align: .Center, style: st, pad: pad(12.0, 0.0, 12.0, 0.0) }) { mut v =>
+                v.text("t", tr(label), text)
+            }
+            v.on_click(.Set { opt, value: n })
+            n += 1
+        }
+    }
+}
+
+fn nav_item(mut v: ui.View<Msg>, at: u64, label: str, sub: bool, on: bool) needs { bloodyfiles.Win } {
+    let here = on && sub
+    let st = v.style(ui.Style {
+        bg: .Some(if here { paint(PICKED) } else { clear() })
+        hover_bg: .Some(paint(if here { PICKED } else { HOVER }))
+        border: .Some(if here { paint(BORDER) } else { clear() })
+        border_w: 1.0
+        radius: 6.0
+    })
+    let ink_rgb = if on || !sub { TEXT } else { SECOND }
+    let text = v.style(ui.Style { color: .Some(paint(ink_rgb)), font: ui.Font.sized(if sub { 12.0 } else { 13.0 }, if sub { ui.FACE_REGULAR } else { ui.FACE_SEMIBOLD }) })
+    v.row_ix(at, ui.Box { h: .Fixed { pt: if sub { 24.0 } else { 28.0 } }, align: .Center, style: st, pad: pad(if sub { 22.0 } else { 8.0 }, 0.0, 8.0, 0.0) }) { mut v =>
+        v.text("t", tr(label), text)
+    }
+    v.on_click(.SettingsTab { tab: at })
+}
+
+fn setting_row(s: State, mut v: ui.View<Msg>, n: u64, e: Entry0) needs { bloodyfiles.Win } {
+    let row_st = v.style(ui.Style { bg: .Some(paint(FILL)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    v.row_ix(n, ui.Box { h: .Fixed { pt: 46.0 }, gap: 12.0, align: .Center, style: row_st, pad: pad(14.0, 0.0, 12.0, 0.0) }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+            let title = ink(mut v, TEXT, 13.0)
+            v.text("t", tr(e.title), title)
+            let note = ink(mut v, THIRD, 11.0)
+            if e.opt == .Glass && bloodyfiles.Win.transparency() == 0 {
+                let warn = ink(mut v, ACCENT, 11.0)
+                v.text("n", "Windows has Transparency effects turned off (Settings, Personalisation, Colours), so no glass can show", warn)
+            } else if !e.note.is_empty() {
+                v.text("n", tr(e.note), note)
+            }
+        }
+        let value = setting_value(s, e.opt)
+        if e.choices.is_empty() { switch(mut v, e.opt, value == 1) } else { choices(mut v, e.opt, e.choices, value) }
+    }
+}
+
+fn wide_button(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { bg: .Some(paint(FILL)), border: .Some(paint(BORDER)), border_w: 1.0, hover_bg: .Some(paint(PICKED)), radius: 8.0 })
+    let text = ink(mut v, TEXT, 12.5)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center, style: st, pad: pad(14.0, 0.0, 14.0, 0.0) }) { mut v =>
+        v.text("t", tr(label), text)
+    }
+    v.on_click(move msg)
+}
+
+fn settings_page(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let list = page_entries()
+    let count = list.len()
+    let first = if s.settings_tab < count { s.settings_tab } else { 0 }
+    let here_section: u64 = 0
+    let here_part: u64 = 0
+    for n in 0..first + 2 {
+        if n >= count { break }
+        if list[n].kind == 0 && n <= first { here_section = n }
+        if list[n].kind == 1 && n > here_section { here_part = n }
+    }
+    let avail: f32 = v.vp().h - 110.0
+    v.row("settings", ui.Box { h: .Fill, gap: 8.0, pad: pad(8.0, 8.0, 8.0, 8.0) }) { mut v =>
+        v.col("nav", ui.Box { w: .Fixed { pt: 216.0 }, h: .Fill, gap: 1.0 }) { mut v =>
+            side_item(mut v, "back", .ArrowLeft, "Back to files", false, .Some(.CloseSettings))
+            v.col("space", ui.Box { h: .Fixed { pt: 6.0 } }) { mut _v => }
+            for n in 0..count {
+                if list[n].kind > 1 { continue }
+                let sub = list[n].kind == 1
+                nav_item(mut v, n, tr(list[n].title), sub, if sub { n == here_part } else { n == here_section })
+            }
+        }
+        let card_st = v.style(ui.Style { bg: .Some(surface(s, CARD)), color: .Some(paint(TEXT)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+        v.row("page", ui.Box { w: .Fill, h: .Fill, style: card_st, pad: ui.Insets.all(1.0) }) { mut v =>
+            v.col("list", ui.Box { w: .Fill, h: .Fill, gap: 6.0, pad: pad(24.0, 10.0, 18.0, 0.0) }) { mut v =>
+                let used: f32 = 0.0
+                for n in first..count {
+                    let tall = entry_tall(list[n].kind)
+                    if used + tall > avail { break }
+                    used += tall
+                    if list[n].kind == 0 {
+                        let heading = v.style(ui.Style { color: .Some(paint(TEXT)), font: ui.Font.sized(19.0, ui.FACE_SEMIBOLD) })
+                        v.row_ix(n, ui.Box { h: .Fixed { pt: 34.0 }, align: .End }) { mut v => v.text("t", tr(list[n].title), heading) }
+                    } else if list[n].kind == 1 {
+                        let heading = v.style(ui.Style { color: .Some(paint(SECOND)), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD) })
+                        v.row_ix(n, ui.Box { h: .Fixed { pt: 20.0 }, align: .End }) { mut v => v.text("t", tr(list[n].title), heading) }
+                    } else if list[n].kind == 2 {
+                        setting_row(s, mut v, n, list[n])
+                    } else if list[n].kind == 3 {
+                        v.col_ix(n, ui.Box { h: .Fixed { pt: 46.0 }, gap: 4.0 }) { mut v =>
+                            let text = ink(mut v, SECOND, 13.0)
+                            let small = ink(mut v, THIRD, 11.0)
+                            v.text("a", tr(list[n].title), text)
+                            v.text("b", list[n].note.clone(), small)
+                        }
+                    } else {
+                        v.row_ix(n, ui.Box { h: .Fixed { pt: 34.0 }, gap: 8.0 }) { mut v =>
+                            wide_button(mut v, "reset", tr("Reset all settings"), .ResetSettings)
+                            wide_button(mut v, "folder", "Open the settings folder", .OpenConfig)
+                            wide_button(mut v, "language", "Language: ${language_name(s.prefs.language)}", .FoundShow { mode: 6, tag: 0 })
+                        }
+                    }
+                }
+            }
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.SettingsScroll { dy })
+                    _ => .Pass
+                }
+            })
+            settings_bar(mut v, first, count, avail)
+        }
+        v.key(.Escape, ui.Mods {}, .Cancel)
+    }
+}
+
+fn settings_bar(mut v: ui.View<Msg>, first: u64, count: u64, track: f32) needs { bloodyfiles.Win } {
+    let thumb: f32 = if track * 0.25 < 40.0 { 40.0 } else { track * 0.25 }
+    let steps: u64 = count - 4
+    let at: f32 = (track - thumb) * (if first > steps { steps } else { first }).to_f32() / steps.to_f32()
+    let bar = v.style(ui.Style { bg: .Some(paint(PICKED)), hover_bg: .Some(paint(THIRD)), radius: 4.0 })
+    v.col("bar", ui.Box { w: .Fixed { pt: 12.0 }, h: .Fixed { pt: track }, pad: pad(1.0, 2.0, 3.0, 0.0) }) { mut v =>
+        v.col("gap", ui.Box { h: .Fixed { pt: at } }) { mut _v => }
+        v.col("thumb", ui.Box { w: .Fill, h: .Fixed { pt: thumb }, style: bar }) { mut _v => }
+    }
+    v.on_drag({ ev => .Some(Msg.SettingsTo { at: (ev.y - ev.rect.y - thumb / 2.0) / (track - thumb) }) })
+}

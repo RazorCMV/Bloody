@@ -1,0 +1,444 @@
+namespace bloodyfiles
+
+const UNDO_KEPT: u64 = 50
+const SORT_WHILE_SEARCHING: u64 = 20_000
+
+fn on_disk(path: str) -> bool needs { std.sys.Fs } {
+    let found = true
+    try { found = std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => {} }
+    found
+}
+
+fn State.remember(mut s: State, move journal: str) {
+    if journal.is_empty() { return }
+    s.redo.clear()
+    s.undo.push(move journal)
+    let n = s.undo.len()
+    if n > UNDO_KEPT { s.undo = s.undo.slice(n - UNDO_KEPT, n) }
+}
+
+fn State.collect_undo(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let n = bloodyfiles.Win.journal_take()
+    let bytes: Vec<u8> = []
+    for i in 0..n { bytes.push(bloodyfiles.Win.journal_byte(i).to_u8()) }
+    let journal = std.text.from_utf8_lossy(bytes.view_of())
+    if !s.deleted.is_empty() {
+        let folder = ""
+        let left: Set<str> = Set.new()
+        for path in s.deleted.split("\n") {
+            if path.is_empty() { continue }
+            let above = parent_path(path)
+            if above != folder {
+                folder = above.clone()
+                left = Set.new()
+                let (items, _) = list_folder(above)
+                for it in items { let _ = left.insert(it.name.lower()) }
+            }
+            let there = if above.is_empty() { on_disk(path.clone()) } else { left.contains(base_name(path).lower()) }
+            if !there { journal.push("D\t$path\t\n") }
+        }
+        s.deleted = ""
+    }
+    s.forget_found(journal)
+    s.remember(move journal)
+}
+
+fn State.forget_found(mut s: State, journal: str) {
+    let gone: Set<str> = Set.new()
+    for line in journal.split("\n") {
+        let n: u64 = 0
+        let kind = ""
+        for part in line.split("\t") {
+            if n == 0 { kind = part.clone() }
+            if n == 1 && !part.is_empty() && (kind == "M" || kind == "D") { let _ = gone.insert(part.clone()) }
+            n += 1
+        }
+    }
+    if gone.len() == 0 { return }
+    for p in 0..s.panes.len() {
+        for t in 0..s.panes[p].tabs.len() {
+            if s.panes[p].tabs[t].search == 0 { continue }
+            let dir = s.panes[p].tabs[t].dir.clone()
+            let old = std.mem.replace(mut s.panes[p].tabs[t].items, [])
+            let kept: Vec<Item> = []
+            for it in move old {
+                let path = join_path(dir, it.name)
+                let lost = gone.contains(path)
+                while !lost && path.len() > dir.len() {
+                    path = parent_path(path)
+                    lost = gone.contains(path)
+                }
+                if !lost { kept.push(move it) }
+            }
+            s.panes[p].tabs[t].items = move kept
+            s.panes[p].tabs[t].shown.clear()
+            s.panes[p].tabs[t].cursor = 0
+            s.panes[p].tabs[t].arrange()
+        }
+    }
+}
+
+fn State.undo_last(mut s: State, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win } {
+    if bloodyfiles.Win.pending() > 0 {
+        s.note = "Wait for the running operation to finish first"
+        return
+    }
+    s.collect_undo()
+    if s.undo.is_empty() {
+        s.note = "Nothing to undo"
+        return
+    }
+    let last = s.undo.len() - 1
+    let journal = s.undo[last].clone()
+    s.undo = s.undo.slice(0, last)
+    s.reverting = journal.clone()
+    s.redoing = false
+    let bytes = std.bytes.of_str(journal)
+    if bloodyfiles.Win.undo(bytes.view_of(), 0) != 0 {
+        s.note = "Windows could not start the undo"
+        return
+    }
+    s.undoing = true
+    s.busy = ""
+    s.done = -1.0
+    s.note = "Undoing..."
+    cmds.after(std.time.millis(50), Msg.Poll)
+}
+
+fn State.redo_last(mut s: State, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win } {
+    if bloodyfiles.Win.pending() > 0 {
+        s.note = "Wait for the running operation to finish first"
+        return
+    }
+    if s.redo.is_empty() {
+        s.note = "Nothing to redo"
+        return
+    }
+    let last = s.redo.len() - 1
+    let journal = s.redo[last].clone()
+    s.redo = s.redo.slice(0, last)
+    s.reverting = journal.clone()
+    s.redoing = true
+    let bytes = std.bytes.of_str(journal)
+    if bloodyfiles.Win.undo(bytes.view_of(), 1) != 0 {
+        s.note = "Windows could not start the redo"
+        return
+    }
+    s.undoing = true
+    s.busy = ""
+    s.done = -1.0
+    s.note = "Redoing..."
+    cmds.after(std.time.millis(50), Msg.Poll)
+}
+
+pub fn State.compare_panes(mut s: State) {
+    if !s.dual {
+        s.note = "Turn on two panes (F3) first"
+        return
+    }
+    let found: u64 = 0
+    for p in 0..2u64 {
+        let i = s.tab_of(p)
+        let j = s.tab_of(1 - p)
+        let there: Map<str, u64> = Map.new()
+        for k in 0..s.panes[1 - p].tabs[j].items.len() {
+            let _ = there.insert(s.panes[1 - p].tabs[j].items[k].name.lower(), k)
+        }
+        for k in 0..s.panes[p].tabs[i].items.len() {
+            let key = s.panes[p].tabs[i].items[k].name.lower()
+            let differs = true
+            if there.contains_str(key) {
+                let q = there.get(key) ?? 0
+                if s.panes[p].tabs[i].items[k].dir {
+                    differs = !s.panes[1 - p].tabs[j].items[q].dir
+                } else {
+                    // FAT drives keep times to two seconds.
+                    let apart = s.panes[p].tabs[i].items[k].modified - s.panes[1 - p].tabs[j].items[q].modified
+                    differs = s.panes[p].tabs[i].items[k].size != s.panes[1 - p].tabs[j].items[q].size || apart > 2 || apart < -2
+                }
+            }
+            s.panes[p].tabs[i].items[k].marked = differs
+            if differs { found += 1 }
+        }
+    }
+    s.note = if found == 0 { "The two sides are the same" } else { "$found marked as different" }
+}
+
+fn State.open_bulk(mut s: State, move paths: Vec<str>) needs { std.sys.Fs } {
+    s.bulk_dirs.clear()
+    for path in paths {
+        let folder = false
+        try { folder = std.sys.Fs.stat(path.clone())?.kind == .Dir } catch { std.sys.IoError { .. } => {} }
+        s.bulk_dirs.push(folder)
+    }
+    s.bulk_paths = move paths
+    s.bulk_find = ""
+    s.bulk_replace = ""
+    s.bulk_template = ""
+    s.bulk_case = 0
+    s.prompt = .Bulk
+    s.plan_bulk()
+}
+
+fn split_ext(name: str, folder: bool) -> (str, str) {
+    let dot: u64 = 0
+    if !folder {
+        for i in 0..name.len() {
+            if name.byte(i) == '.' { dot = i }
+        }
+    }
+    if dot == 0 { return (name.clone(), "") }
+    (name[0..dot].clone(), name[dot..name.len()].clone())
+}
+
+fn title_case(text: str) -> str {
+    let low = text.lower()
+    let out = ""
+    let from: u64 = 0
+    let start = true
+    for i in 0..low.len() {
+        let c = low.byte(i)
+        if start && c >= 'a' && c <= 'z' {
+            out.push(low[from..i])
+            let big = low[i..i + 1].upper()
+            out.push(big)
+            from = i + 1
+        }
+        start = c == ' ' || c == '_' || c == '-' || c == '.' || c == '('
+    }
+    out.push(low[from..low.len()])
+    out
+}
+
+fn fill_template(template: str, stem: str, number: u64) -> str {
+    let out = ""
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < template.len() {
+        if template.byte(i) == '#' {
+            out.push(template[from..i])
+            let width: u64 = 0
+            while i < template.len() && template.byte(i) == '#' {
+                width += 1
+                i += 1
+            }
+            let digits = "$number"
+            for _ in digits.len()..(if width > digits.len() { width } else { digits.len() }) { out.push("0") }
+            out.push(digits)
+            from = i
+        } else if i + 6 <= template.len() && template.byte(i) == '{' && template[i..i + 6] == "{name}" {
+            out.push(template[from..i])
+            out.push(stem)
+            i += 6
+            from = i
+        } else {
+            i += 1
+        }
+    }
+    out.push(template[from..template.len()])
+    out
+}
+
+fn State.bulk_name(s: State, name: str, folder: bool, number: u64) -> str {
+    let (stem, ext) = split_ext(name, folder)
+    let stem = if s.bulk_find.is_empty() { stem } else { stem.replace(s.bulk_find, s.bulk_replace) }
+    if !s.bulk_template.is_empty() { stem = fill_template(s.bulk_template, stem, number) }
+    if s.bulk_case == 1 { stem = stem.lower() }
+    if s.bulk_case == 2 { stem = stem.upper() }
+    if s.bulk_case == 3 { stem = title_case(stem) }
+    stem.push(ext)
+    stem
+}
+
+fn State.plan_bulk(mut s: State) needs { std.sys.Fs } {
+    let names: Vec<str> = []
+    let problem = ""
+    let old: Set<str> = Set.new()
+    for path in s.bulk_paths { let _ = old.insert(path.lower()) }
+    let taken: Set<str> = Set.new()
+    for n in 0..s.bulk_paths.len() {
+        let path = s.bulk_paths[n].clone()
+        let was = base_name(path)
+        let name = s.bulk_name(was, s.bulk_dirs[n], n + 1)
+        let target = join_path(parent_path(path), name)
+        let low = target.lower()
+        if problem.is_empty() {
+            let bad = name_problem(name)
+            if !bad.is_empty() { problem = "$name: $bad" }
+            else if taken.contains(low) { problem = "Two items would be called $name" }
+            else if name != was && !old.contains(low) && on_disk(target) { problem = "$name is already taken" }
+        }
+        let _ = taken.insert(move low)
+        names.push(move name)
+    }
+    s.bulk_new = move names
+    s.bulk_problem = move problem
+}
+
+fn move_item(from: str, to: str) -> bool needs { bloodyfiles.Win } {
+    let a = std.bytes.of_str(from)
+    let b = std.bytes.of_str(to)
+    bloodyfiles.Win.rename_new(a.view_of(), b.view_of()) == 0
+}
+
+/// Renames by way of temporary names, so that items may swap names or change only their case.
+fn State.apply_bulk(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.plan_bulk()
+    if !s.bulk_problem.is_empty() { return }
+    let from: Vec<str> = []
+    let temps: Vec<str> = []
+    let to: Vec<str> = []
+    let stamp = bloodyfiles.Win.now()
+    for n in 0..s.bulk_paths.len() {
+        let path = s.bulk_paths[n].clone()
+        if s.bulk_new[n] == base_name(path) { continue }
+        let temp = join_path(parent_path(path), "~rename-$stamp-$n.tmp")
+        if !move_item(path, temp) {
+            for k in 0..temps.len() { let _ = move_item(temps[k], from[k]) }
+            s.bulk_problem = "${base_name(path)} could not be renamed. Is it open in a program?"
+            return
+        }
+        to.push(join_path(parent_path(path), s.bulk_new[n]))
+        temps.push(move temp)
+        from.push(move path)
+    }
+    let first = ""
+    let second = ""
+    let failed: u64 = 0
+    let count: u64 = 0
+    for k in 0..temps.len() {
+        if move_item(temps[k], to[k]) {
+            first.push("M\t${from[k]}\t${temps[k]}\n")
+            second.push("M\t${temps[k]}\t${to[k]}\n")
+            s.renamed(from[k], to[k])
+            count += 1
+        } else {
+            let _ = move_item(temps[k], from[k])
+            failed += 1
+        }
+    }
+    first.push(second)
+    s.remember(move first)
+    s.prompt = .None
+    s.note = if failed > 0 { "Renamed $count, $failed could not be renamed" } else { "Renamed $count items" }
+    s.reload_all()
+}
+
+fn State.renamed(mut s: State, old: str, new: str) {
+    for p in 0..s.panes.len() {
+        for t in 0..s.panes[p].tabs.len() {
+            if s.panes[p].tabs[t].search == 0 { continue }
+            for k in 0..s.panes[p].tabs[t].items.len() {
+                if join_path(s.panes[p].tabs[t].dir, s.panes[p].tabs[t].items[k].name) == old {
+                    let skip = old.len() - s.panes[p].tabs[t].items[k].name.len()
+                    s.panes[p].tabs[t].items[k].name = new[skip..new.len()].clone()
+                }
+            }
+        }
+    }
+}
+
+fn State.search_again(mut s: State, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let filter = s.panes[p].tabs[i].filter.clone()
+    let dir = s.panes[p].tabs[i].dir.clone()
+    if s.deep && !filter.is_empty() && !dir.is_empty() {
+        s.search_id += 1
+        s.panes[p].tabs[i].search = s.search_id
+        s.panes[p].tabs[i].items.clear()
+        s.panes[p].tabs[i].shown.clear()
+        s.panes[p].tabs[i].cursor = 0
+        s.panes[p].tabs[i].top = 0
+        let at = std.bytes.of_str(dir)
+        let wanted = std.bytes.of_str(filter)
+        let hidden: u32 = if s.panes[p].tabs[i].hide_hidden { 0 } else { 1 }
+        let dots: u32 = if s.panes[p].tabs[i].hide_dots { 0 } else { 2 }
+        bloodyfiles.Win.search_start(at.view_of(), wanted.view_of(), hidden | dots)
+        s.note = "Searching..."
+        if !s.searching {
+            s.searching = true
+            cmds.after(std.time.millis(30), Msg.SearchPoll)
+        }
+        s.settle()
+    } else if s.panes[p].tabs[i].search != 0 {
+        s.end_search(p, i)
+        s.settle()
+    } else {
+        s.panes[p].tabs[i].top = 0
+        s.panes[p].tabs[i].arrange()
+        s.settle()
+    }
+}
+
+fn State.end_search(mut s: State, p: u64, i: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.panes[p].tabs[i].search == 0 { return }
+    bloodyfiles.Win.search_stop()
+    s.panes[p].tabs[i].search = 0
+    s.panes[p].tabs[i].items.clear()
+    s.panes[p].tabs[i].shown.clear()
+    s.panes[p].tabs[i].top = 0
+    let _ = s.panes[p].tabs[i].load()
+    s.note = ""
+}
+
+fn State.take_found(mut s: State, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win } {
+    for p in 0..s.panes.len() {
+        for t in 0..s.panes[p].tabs.len() {
+            if s.panes[p].tabs[t].search != s.search_id { continue }
+            // Asked before and after taking: nothing found in between is then left behind, nor
+            // anything held back from a batch that was full.
+            let going = bloodyfiles.Win.search_running() == 1
+            let n = bloodyfiles.Win.search_take()
+            going = going || bloodyfiles.Win.search_running() == 1
+            for k in 0..n {
+                let bytes: Vec<u8> = []
+                for b in 0..bloodyfiles.Win.search_name_len(k) { bytes.push(bloodyfiles.Win.search_name_byte(k, b).to_u8()) }
+                let attr = bloodyfiles.Win.search_attr(k)
+                let folder = attr & 0x10 != 0
+                let it = Item {
+                    name: std.text.from_utf8_lossy(bytes.view_of()), dir: folder, hidden: attr & 0x2 != 0
+                    size: if folder { 0 } else { bloodyfiles.Win.search_size(k) }
+                    modified: bloodyfiles.Win.search_time(k)
+                }
+                s.panes[p].tabs[t].items.push(move it)
+            }
+            let have = s.panes[p].tabs[t].items.len()
+            if have <= SORT_WHILE_SEARCHING || !going {
+                s.panes[p].tabs[t].arrange()
+            } else {
+                for k in have - n.to_u64()..have { s.panes[p].tabs[t].shown.push(k) }
+            }
+            let total = s.panes[p].tabs[t].items.len()
+            if going {
+                s.note = "Searching... $total found"
+                cmds.after(std.time.millis(60), Msg.SearchPoll)
+            } else {
+                s.searching = false
+                s.note = "Search finished"
+            }
+            if n > 0 && p == s.active && t == s.tab_of(p) { s.settle() }
+            return
+        }
+    }
+    s.searching = false
+    bloodyfiles.Win.search_stop()
+}
+
+pub fn State.flatten_folder(mut s: State, dir: str, mut cmds: ui.Cmds<Msg>) needs { bloodyfiles.Win } {
+    if dir.is_empty() || bloodyfiles.Win.pending() > 0 {
+        s.note = if dir.is_empty() { "Open a folder first" } else { "Wait for the running operation to finish first" }
+        return
+    }
+    let ask = std.bytes.of_str("Move every file in the folders under ${base_name(dir)} up into it, and remove the folders that leaves empty? Undo puts them back.")
+    if bloodyfiles.Win.confirm(ask.view_of()) != 1 { return }
+    let bytes = std.bytes.of_str(dir)
+    let result = bloodyfiles.Win.flatten(bytes.view_of())
+    if result != 0 {
+        s.note = if result == 1 { "A drive or a system folder is not flattened" } else { "Could not start that" }
+        return
+    }
+    s.flattening = true
+    s.note = "Flattening..."
+    cmds.after(std.time.millis(100), Msg.Poll)
+}

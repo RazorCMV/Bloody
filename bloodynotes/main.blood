@@ -1,0 +1,36 @@
+namespace bloodynotes
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, bloodynotes.Native, ui.WindowHost } {
+        let timing = false
+        let fresh = false
+        let files: Vec<str> = []
+        for arg in std.os.args() {
+            if arg == "--timing" { timing = true }
+            else if arg == "--new" { fresh = true }
+            else {
+                let bytes = std.bytes.of_str(arg)
+                let n = bloodynotes.Native.full(bytes.view_of())
+                let path: Vec<u8> = []
+                for i in 0..n { path.push(bloodynotes.Native.at(i).to_u8()) }
+                files.push(std.text.from_utf8_lossy(path.view_of()))
+            }
+        }
+        let state = State.start()
+        let data = std.sys.Env.var("APPDATA") ?? ""
+        if !data.is_empty() { state.load_config("$data\\Bloodynotes") }
+        if state.single && !fresh && !timing {
+            let list = ""
+            for f in files {
+                list.push(f)
+                list.push("\n")
+            }
+            let bytes = std.bytes.of_str(list)
+            if bloodynotes.Native.forward(bytes.view_of()) == 1 { return 0 }
+        }
+        if state.restore && !fresh && !timing { state.restore_session() }
+        for f in files { state.open(f) }
+        state.refresh_status()
+        run_window(move state, timing)
+    }
+}

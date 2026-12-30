@@ -1,0 +1,132 @@
+namespace bloodyfiles
+
+pub struct Addon {
+    pub name: str
+    pub command: str
+}
+
+const ADDON_HELP: str = "# One add-on a line:  Name | command\n# {path} is the file or folder clicked, {dir} the folder it is in.\n# Example (remove the # to use it):\n# Open in VS Code | code {path}\n"
+
+pub fn State.load_addons(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.addons = []
+    for line in s.read_list("addons.txt").split("\n") {
+        let row = line.trim()
+        if row.starts_with("#") { continue }
+        let parts = row.split("|")
+        if parts.len() < 2 { continue }
+        let name = parts[0].trim().clone()
+        let command = row[parts[0].len() + 1..row.len()].trim().clone()
+        if !name.is_empty() && !command.is_empty() && s.addons.len() < 8 { s.addons.push(Addon { name: move name, command: move command }) }
+    }
+}
+
+pub fn State.edit_addons(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    let path = join_path(s.config, "addons.txt")
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        if !std.sys.Fs.exists(path)? { put_file(path, ADDON_HELP)
+            bloodyfiles.Win.save_wait() }
+    } catch { std.sys.IoError { .. } => { s.note = "It could not be saved"; return } }
+    let bytes = std.bytes.of_str(path)
+    if bloodyfiles.Win.notes(bytes.view_of()) != 0 && bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "No program could open it" }
+}
+
+pub fn State.run_addon(mut s: State, n: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.menu = .None
+    if n >= s.addons.len() { return }
+    let i = s.tab_of(s.active)
+    let dir = s.panes[s.active].tabs[i].dir.clone()
+    let path = s.panes[s.active].tabs[i].current_path() ?? ""
+    if path.is_empty() { return }
+    let line = s.addons[n].command.replace("{path}", quoted(path)).replace("{dir}", quoted(dir))
+    let text = std.bytes.of_str(line)
+    let place = std.bytes.of_str(dir)
+    if bloodyfiles.Win.run(text.view_of(), place.view_of()) != 0 && bloodyfiles.Win.spawn(text.view_of(), place.view_of()) != 0 {
+        s.note = "The add-on could not start"
+    }
+}
+
+pub fn convert_kind(name: str) -> u32 {
+    let e = extension(name).lower()
+    match e {
+        "png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp" | "heic" | "ico" => 1
+        "mp3" | "wav" | "flac" | "m4a" | "wma" | "aac" | "ogg" | "opus" => 2
+        "mp4" | "mkv" | "mov" | "avi" | "webm" | "wmv" | "m4v" | "mpg" | "mpeg" | "3gp" => 3
+        "txt" | "md" | "markdown" | "html" | "htm" | "docx" | "odt" => 4
+        _ => 0
+    }
+}
+
+pub fn converts(name: str) -> bool { convert_kind(name) != 0 }
+
+pub fn convert_choices(name: str) -> Vec<(u32, str)> {
+    let kind = convert_kind(name)
+    let all: Vec<(u32, str)> = []
+    if kind == 1 { for c in [(0u32, "PNG"), (1u32, "JPEG"), (2u32, "BMP"), (3u32, "TIFF")] { all.push((c.0, c.1.clone())) } }
+    if kind == 2 { for c in [(4u32, "MP3"), (5u32, "M4A"), (6u32, "WAV"), (7u32, "FLAC"), (8u32, "WMA")] { all.push((c.0, c.1.clone())) } }
+    if kind == 3 { for c in [(9u32, "MP4"), (4u32, "MP3"), (5u32, "M4A"), (6u32, "WAV")] { all.push((c.0, c.1.clone())) } }
+    if kind == 4 { for c in [(14u32, "PDF"), (13u32, "DOCX"), (12u32, "HTML"), (11u32, "MD"), (10u32, "TXT")] { all.push((c.0, c.1.clone())) } }
+    let own = extension(name).upper()
+    let out: Vec<(u32, str)> = []
+    for c in all {
+        if c.1 != own || kind == 3 { out.push((c.0, c.1.clone())) }
+    }
+    out
+}
+
+pub fn State.convert(mut s: State, format: u32) needs { std.sys.Fs, bloodyfiles.Win } {
+    let chosen: Vec<str> = []
+    for path in s.panes[s.active].tabs[s.tab_of(s.active)].selection().split("\n") {
+        for c in convert_choices(path) {
+            if c.0 == format {
+                chosen.push(path.clone())
+                break
+            }
+        }
+    }
+    if chosen.is_empty() { return }
+    let all = std.text.join(chosen, "\n")
+    let bytes = std.bytes.of_str(all)
+    if bloodyfiles.Win.convert_start(bytes.view_of(), format) == 0 {
+        s.converting = true
+        s.note = "Converting..."
+    } else {
+        s.note = "A conversion is still running"
+    }
+}
+
+pub fn State.follow_convert(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if !s.converting || bloodyfiles.Win.convert_busy() == 1 { return }
+    s.converting = false
+    let made = bloodyfiles.Win.convert_made()
+    let failed = bloodyfiles.Win.convert_failed()
+    s.note = if failed == 0 { "$made converted" } else { "$made converted, $failed could not be" }
+    s.reload_all()
+    s.settle()
+}
+
+pub fn State.check_updates(mut s: State) needs { bloodyfiles.Win } {
+    s.update_asked = true
+    s.update_seen = 0
+    bloodyfiles.Win.update_start()
+    s.note = "Looking for an update..."
+}
+
+pub fn State.follow_update(mut s: State) needs { bloodyfiles.Win } {
+    let now = bloodyfiles.Win.update_state()
+    if now == s.update_seen || now < 2 { return }
+    s.update_seen = now
+    if now == 3 {
+        let bytes: Vec<u8> = []
+        let i: u32 = 0
+        while bloodyfiles.Win.update_byte(i) != 0 {
+            bytes.push(bloodyfiles.Win.update_byte(i).to_u8())
+            i += 1
+        }
+        s.note = "Updated to ${std.text.from_utf8_lossy(bytes.view_of())}; it takes effect the next time you start"
+    } else if s.update_asked {
+        s.note = if now == 2 { "This is the newest version" } else if now == 5 { "Updates are not set up in this build" } else { "Could not check for an update" }
+    }
+    s.update_asked = false
+}

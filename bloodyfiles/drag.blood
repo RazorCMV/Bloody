@@ -1,0 +1,110 @@
+namespace bloodyfiles
+
+// Where a point in the window is, for drops. The numbers are the layout in view.blood.
+
+@derive(Eq)
+pub enum Spot {
+    Nothing
+    Tab { index: u64 }
+    Home
+    Pinned { index: u64 }
+    Drive { index: u64 }
+    Bin
+    Row { pane: u64, line: u64 }
+    Pane { pane: u64 }
+}
+
+pub struct Shape {
+    pub w: f32
+    pub h: f32
+    pub tabs: u64
+    pub sidebar: bool
+    pub pins: u64
+    pub drives: u64
+    pub dual: bool
+    pub details: bool
+    pub details_w: f32 = 260.0
+    pub row: f32 = 30.0
+    pub split: u32 = 50
+    pub pinned_on: bool = true
+    pub drives_on: bool = true
+    pub bin_on: bool = true
+    pub status_on: bool = true
+    pub cell: f32 = 0.0
+    pub cell_h: f32 = 100.0
+    pub trail: f32 = 0.0
+    pub off0: f32 = 0.0
+    pub off1: f32 = 0.0
+}
+
+pub fn tab_width(window_w: f32, tabs: u64) -> f32 {
+    let room = (window_w - 240.0) / tabs.to_f32() - 6.0
+    if room > 220.0 { 220.0 } else { room }
+}
+
+fn slot(y: f32, first: f32, count: u64) -> Option<u64> {
+    for n in 0..count {
+        let top = first + n.to_f32() * 34.0
+        if y >= top && y < top + 32.0 { return .Some(n) }
+    }
+    .None
+}
+
+pub fn spot_at(x: f32, y: f32, s: Shape) -> Spot {
+    if y >= 6.0 && y < 38.0 && s.tabs > 0 {
+        let w = tab_width(s.w, s.tabs)
+        for n in 0..s.tabs {
+            let left = 50.0 + n.to_f32() * (w + 6.0)
+            if x >= left && x < left + w { return .Tab { index: n } }
+        }
+        return .Nothing
+    }
+    if y < 88.0 || y >= s.h - (if s.status_on { 40.0 } else { 9.0 }) { return .Nothing }
+    let left: f32 = (if s.sidebar { 232.0 } else { 8.0 }) + s.trail
+    if s.sidebar && x >= 8.0 && x < 224.0 {
+        if y < 120.0 { return .Home }
+        let next: f32 = 122.0
+        if s.pinned_on {
+            if slot(y, next + 32.0, s.pins) is .Some(n) { return .Pinned { index: n } }
+            next += 32.0 + s.pins.to_f32() * 34.0
+        }
+        if s.drives_on {
+            if slot(y, next + 32.0, s.drives) is .Some(n) { return .Drive { index: n } }
+            next += 32.0 + s.drives.to_f32() * 34.0
+        }
+        if s.bin_on && y >= next + 32.0 && y < next + 64.0 { return .Bin }
+        return .Nothing
+    }
+    let right: f32 = s.w - 9.0 - (if s.details { s.details_w + 1.0 } else { 0.0 })
+    let inner: f32 = left + 1.0
+    if x < inner || x >= right || y < 134.0 { return .Nothing }
+    let pane: u64 = if s.dual && x >= left + split_width(right - left, s.split) + 3.0 { 1 } else { 0 }
+    let first: f32 = (if s.dual { 167.0 } else { 166.0 }) - (if s.cell > 0.0 { HEAD_H } else { 0.0 })
+    if y < first { return .Pane { pane } }
+    let off: f32 = if s.cell <= 0.0 { 0.0 } else if pane == 0 { s.off0 } else { s.off1 }
+    let down = ((y - first + off) / (if s.cell > 0.0 { s.cell_h } else { s.row })).to_u64()
+    if s.cell <= 0.0 { return .Row { pane, line: down } }
+    let whole: f32 = right - left
+    let from: f32 = if pane == 0 { left + 1.0 } else { left + split_width(whole, s.split) + 7.0 }
+    let pane_wide: f32 = if !s.dual { whole } else if pane == 0 { split_width(whole, s.split) } else { whole - SPLIT_W - split_width(whole, s.split) }
+    let across = grid_across(pane_wide, s.cell)
+    let gx = x - from - 8.0
+    let cell = cell_across(pane_wide, s.cell)
+    if gx < 0.0 || (gx / cell).to_u64() >= across { return .Pane { pane } }
+    .Row { pane, line: down * across + (gx / cell).to_u64() }
+}
+
+pub fn drop_kind(from: str, to: str, ctrl: bool, shift: bool) -> u32 {
+    if ctrl { return 1 }
+    if shift { return 2 }
+    if from.len() < 2 || to.len() < 2 { return 1 }
+    if from[0..2].upper() == to[0..2].upper() { 2 } else { 1 }
+}
+
+pub fn drops_into_itself(paths: str, dir: str) -> bool {
+    let to = "${dir.upper()}\\"
+    for path in paths.split("\n") {
+        if to.starts_with("${path.upper()}\\") { return true }
+    }
+    false
+}

@@ -1,0 +1,310 @@
+namespace bloodyfiles
+
+pub struct Item {
+    pub name: str
+    pub dir: bool
+    pub hidden: bool = false
+    pub size: u64 = 0
+    pub modified: i64 = 0
+    pub marked: bool = false
+    pub head: bool = false
+}
+
+@derive(Copy, Eq)
+pub enum SortKey {
+    Name
+    Modified
+    Type
+    Size
+}
+
+@derive(Copy, Eq)
+pub struct SortSpec {
+    pub key: SortKey = .Name
+    pub desc: bool = false
+    pub mixed: bool = false
+    /// The columns that decide between equals, up to four: a byte each, the next one lowest.
+    /// The low three bits name the column, 8 means descending, and 0 ends the list.
+    pub more: u32 = 0
+}
+
+fn key_code(key: SortKey) -> u32 {
+    match key {
+        .Name => 1
+        .Modified => 2
+        .Type => 3
+        .Size => 4
+    }
+}
+
+fn code_key(code: u32) -> SortKey {
+    if code == 2 { .Modified } else if code == 3 { .Type } else if code == 4 { .Size } else { .Name }
+}
+
+pub fn SortSpec.stacked(s: SortSpec, key: SortKey) -> SortSpec {
+    if s.key == key { return SortSpec { key, desc: !s.desc, mixed: s.mixed, more: s.more } }
+    let code = key_code(key)
+    let shift: u32 = 0
+    while shift < 32 && (s.more >> shift) & 255 != 0 {
+        if (s.more >> shift) & 7 == code { return SortSpec { key: s.key, desc: s.desc, mixed: s.mixed, more: s.more ^ (8u32 << shift) } }
+        shift += 8
+    }
+    if shift >= 32 { return s }
+    let down: u32 = if key == .Modified || key == .Size { 8 } else { 0 }
+    SortSpec { key: s.key, desc: s.desc, mixed: s.mixed, more: s.more | ((code | down) << shift) }
+}
+
+pub fn SortSpec.place(s: SortSpec, key: SortKey) -> (u32, bool) {
+    if s.key == key { return (1, s.desc) }
+    let rest = s.more
+    let at: u32 = 2
+    while rest != 0 {
+        if rest & 7 == key_code(key) { return (at, rest & 8 != 0) }
+        rest = rest >> 8
+        at += 1
+    }
+    (0, false)
+}
+
+pub fn SortSpec.toggled(s: SortSpec, key: SortKey) -> SortSpec {
+    if s.key == key { return SortSpec { key, desc: !s.desc, mixed: s.mixed } }
+    SortSpec { key, desc: key == .Modified || key == .Size, mixed: s.mixed }
+}
+
+pub fn lower(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+
+fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+fn digits_end(s: str, i: u64) -> u64 {
+    let j = i
+    while j < s.len() && is_digit(s.byte(j)) { j += 1 }
+    j
+}
+
+fn skip_zeros(s: str, i: u64, end: u64) -> u64 {
+    let j = i
+    while j + 1 < end && s.byte(j) == '0' { j += 1 }
+    j
+}
+
+pub fn natural_cmp(a: str, b: str) -> Ordering {
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < a.len() && j < b.len() {
+        if is_digit(a.byte(i)) && is_digit(b.byte(j)) {
+            let ie = digits_end(a, i)
+            let je = digits_end(b, j)
+            let x = skip_zeros(a, i, ie)
+            let y = skip_zeros(b, j, je)
+            if ie - x < je - y { return .Less }
+            if ie - x > je - y { return .Greater }
+            while x < ie {
+                if a.byte(x) < b.byte(y) { return .Less }
+                if a.byte(x) > b.byte(y) { return .Greater }
+                x += 1
+                y += 1
+            }
+            i = ie
+            j = je
+        } else {
+            let c = lower(a.byte(i))
+            let d = lower(b.byte(j))
+            if c < d { return .Less }
+            if c > d { return .Greater }
+            i += 1
+            j += 1
+        }
+    }
+    if a.len() - i < b.len() - j { return .Less }
+    if a.len() - i > b.len() - j { return .Greater }
+    .Equal
+}
+
+pub fn extension(name: str) -> str {
+    let i = name.len()
+    while i > 1 {
+        i -= 1
+        if name.byte(i) == '.' { return name[i + 1..name.len()].clone() }
+    }
+    ""
+}
+
+fn order_u64(a: u64, b: u64) -> Ordering {
+    if a < b { .Less } else if a > b { .Greater } else { .Equal }
+}
+
+fn reverse(o: Ordering) -> Ordering {
+    match o {
+        .Less => .Greater
+        .Greater => .Less
+        .Equal => .Equal
+    }
+}
+
+fn by_key(a: Item, b: Item, key: SortKey) -> Ordering {
+    match key {
+        .Name => natural_cmp(a.name, b.name)
+        .Size => order_u64(a.size, b.size)
+        .Modified => if a.modified < b.modified { .Less } else if a.modified > b.modified { .Greater } else { .Equal }
+        .Type => natural_cmp(extension(a.name), extension(b.name))
+    }
+}
+
+pub fn compare(a: Item, b: Item, spec: SortSpec) -> Ordering {
+    if !spec.mixed && a.dir != b.dir { return if a.dir { .Less } else { .Greater } }
+    let first = by_key(a, b, spec.key)
+    if first != .Equal { return if spec.desc { reverse(first) } else { first } }
+    let rest = spec.more
+    while rest != 0 {
+        let next = by_key(a, b, code_key(rest & 7))
+        if next != .Equal { return if rest & 8 != 0 { reverse(next) } else { next } }
+        rest = rest >> 8
+    }
+    let name = natural_cmp(a.name, b.name)
+    if spec.desc { reverse(name) } else { name }
+}
+
+pub fn matches(name: str, needle: str) -> bool {
+    if needle.len() > name.len() { return false }
+    for start in 0..=(name.len() - needle.len()) {
+        let k: u64 = 0
+        while k < needle.len() && lower(name.byte(start + k)) == lower(needle.byte(k)) { k += 1 }
+        if k == needle.len() { return true }
+    }
+    false
+}
+
+pub fn format_size(n: u64) -> str {
+    if n == 1 { return "1 byte" }
+    if n < 1000 { return "$n bytes" }
+    let unit: u64 = 1024
+    let steps: u64 = 0
+    while steps < 3 && (n * 10 + unit / 2) / unit >= 10000 {
+        unit *= 1024
+        steps += 1
+    }
+    let tenths = (n * 10 + unit / 2) / unit
+    let name = if steps == 0 { "KB" } else if steps == 1 { "MB" } else if steps == 2 { "GB" } else { "TB" }
+    "${tenths / 10}.${tenths % 10} $name"
+}
+
+fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn format_date(local_s: i64) -> str {
+    if local_s <= 0 { return "" }
+    let days = local_s / 86400
+    let secs = local_s % 86400
+    // Civil date from a day count (Howard Hinnant's algorithm).
+    let z = days + 719468
+    let era = z / 146097
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let day = doy - (153 * mp + 2) / 5 + 1
+    let month = if mp < 10 { mp + 3 } else { mp - 9 }
+    let year = yoe + era * 400 + (if month <= 2 { 1 } else { 0 })
+    "$year-${two(month)}-${two(day)} ${two(secs / 3600)}:${two(secs % 3600 / 60)}"
+}
+
+pub fn join_path(dir: str, name: str) -> str {
+    if dir.is_empty() { return name.clone() }
+    if dir.ends_with("\\") { return "$dir$name" }
+    "$dir\\$name"
+}
+
+pub fn parent_path(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == '\\' { end -= 1 }
+    if end <= 2 { return "" }
+    while end > 0 && path.byte(end - 1) != '\\' { end -= 1 }
+    if end == 0 { return "" }
+    if end == 3 { return path[0..3].clone() }
+    path[0..end - 1].clone()
+}
+
+pub fn base_name(path: str) -> str {
+    if path.is_empty() { return "This PC" }
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) == '\\' { end -= 1 }
+    if end <= 2 { return path.clone() }
+    let start = end
+    while start > 0 && path.byte(start - 1) != '\\' { start -= 1 }
+    path[start..end].clone()
+}
+
+pub fn name_problem(name: str) -> str {
+    if name.is_empty() { return "Type a name" }
+    if name == "." || name == ".." { return "That name is reserved" }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c < 32 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' {
+            return "A name cannot contain \\ / : * ? \" < > |"
+        }
+    }
+    if name.ends_with(".") || name.ends_with(" ") { return "A name cannot end with a dot or a space" }
+    ""
+}
+
+pub fn friendly_date(local_s: i64, _now_s: i64) -> str { date_in(local_s, 0, 0) }
+
+pub fn date_in(local_s: i64, order: u32, clock: u32) -> str {
+    if local_s <= 0 { return "" }
+    let iso = format_date(local_s)
+    let day: str = if order == 1 { "${iso[0..4]}-${iso[5..7]}-${iso[8..10]}" }
+        else if order == 2 { "${iso[5..7]}/${iso[8..10]}/${iso[0..4]}" }
+        else { "${iso[8..10]}.${iso[5..7]}.${iso[0..4]}" }
+    if clock == 0 { return "$day ${iso[11..16]}" }
+    let hour = local_s % 86400 / 3600
+    let shown = if hour % 12 == 0 { 12 } else { hour % 12 }
+    let half: str = if hour < 12 { "AM" } else { "PM" }
+    "$day ${two(shown)}:${iso[14..16]} $half"
+}
+
+pub fn type_name(name: str, dir: bool) -> str {
+    if dir { return "Folder" }
+    let e = extension(name).upper()
+    if e.is_empty() { return "File" }
+    if e == "PDF" { return "PDF Document" }
+    "$e File"
+}
+
+pub fn icon_key(path: str, name: str) -> (str, bool) {
+    let e = extension(name).lower()
+    match e {
+        "exe" | "lnk" | "ico" | "url" | "scr" => (path.clone(), true)
+        _ => ("file.$e", false)
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Image
+    Video
+    Audio
+    Other
+}
+
+pub fn kind_of(name: str) -> Kind {
+    let e = extension(name).lower()
+    match e {
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "tif" | "tiff" | "heic" | "avif" | "jfif" | "ico" => .Image
+        "mp4" | "mkv" | "mov" | "avi" | "webm" | "wmv" | "m4v" | "mpg" | "mpeg" | "3gp" => .Video
+        "mp3" | "wav" | "flac" | "m4a" | "ogg" | "wma" | "aac" | "opus" => .Audio
+        _ => .Other
+    }
+}
+
+pub fn clock(ms: u32) -> str {
+    let s = ms / 1000
+    let sec = if s % 60 < 10 { "0${s % 60}" } else { "${s % 60}" }
+    if s < 3600 { return "${s / 60}:$sec" }
+    let min = if s / 60 % 60 < 10 { "0${s / 60 % 60}" } else { "${s / 60 % 60}" }
+    "${s / 3600}:$min:$sec"
+}
+
+pub fn shown_name(name: str, dir: bool, extensions: bool) -> str {
+    let e = extension(name)
+    if dir || extensions || e.is_empty() || e.len() + 1 >= name.len() { return name.clone() }
+    name[0..name.len() - e.len() - 1].clone()
+}

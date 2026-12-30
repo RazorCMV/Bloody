@@ -1,0 +1,483 @@
+namespace bloodyfiles
+
+pub struct Saved {
+    pub pane: u64
+    pub pinned: bool
+    pub name: str
+    pub dir: str
+}
+
+pub struct Session {
+    pub name: str
+    pub tabs: Vec<Saved> = []
+}
+
+pub struct Trail {
+    pub dir: str
+    pub names: Vec<str> = []
+    pub dirs: Vec<bool> = []
+    pub at: u64 = 0
+    pub top: u64 = 0
+}
+
+pub fn State.set_view(mut s: State, view: u32) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.prefs.view = view
+    for q in 0..s.panes.len() {
+        for t in 0..s.panes[q].tabs.len() {
+            s.panes[q].tabs[t].media_only = view == 3
+            s.panes[q].tabs[t].top = 0
+            s.panes[q].tabs[t].arrange()
+        }
+    }
+    s.trail_for = ""
+    s.settle()
+    s.save()
+}
+
+fn put_file(path: str, text: str) needs { bloodyfiles.Win } {
+    let to = std.bytes.of_str(path)
+    let data = std.bytes.of_str(text)
+    bloodyfiles.Win.save(to.view_of(), data.view_of())
+}
+
+fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    let there = false
+    try { there = std.sys.Fs.stat(path)?.kind == .Dir } catch { std.sys.IoError { .. } => {} }
+    there
+}
+
+pub fn unquoted(text: str) -> str {
+    let d = std.bytes.of_str(text)
+    let from: u64 = 0
+    let to = d.len()
+    if from < to && d[from] == '"' { from += 1 }
+    if from < to && d[to - 1] == '"' { to -= 1 }
+    std.text.from_utf8_lossy(d[from..to]).trim().clone()
+}
+
+pub fn State.go_typed(mut s: State, typed: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let here = s.panes[s.active].tabs[s.tab_of(s.active)].dir.clone()
+    if typed == here { return }
+    let there = false
+    let file = false
+    if typed.contains("\\") || typed.contains("/") {
+        try {
+            let kind = std.sys.Fs.stat(typed)?.kind
+            there = kind == .Dir
+            file = kind != .Dir
+        } catch { std.sys.IoError { .. } => {} }
+    }
+    if file {
+        let full = typed.replace("/", "\\")
+        s.go(parent_path(full))
+        s.pick_name(base_name(full))
+        return
+    }
+    s.enter(typed, there)
+}
+
+pub fn State.enter(mut s: State, typed: str, there: bool) needs { std.sys.Fs, bloodyfiles.Win } {
+    if typed.is_empty() {
+        s.go(typed)
+        return
+    }
+    let here = s.panes[s.active].tabs[s.tab_of(s.active)].dir.clone()
+    let full = typed.contains(":") || typed.contains("\\") || typed.contains("/")
+    if !full && !here.is_empty() {
+        let inside = join_path(here, typed)
+        if is_folder(inside) {
+            s.go(inside)
+            return
+        }
+    }
+    if there && full {
+        s.go(typed)
+        return
+    }
+    let line = std.bytes.of_str(typed)
+    let place = std.bytes.of_str(here)
+    if bloodyfiles.Win.run(line.view_of(), place.view_of()) != 0 {
+        if there { s.go(typed) } else { s.note = "No folder or program by that name" }
+    }
+}
+
+pub fn State.paste_file(mut s: State) -> bool needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() || bloodyfiles.Win.clip_has() == 1 || bloodyfiles.Win.clip_other() != 1 { return false }
+    let p = s.active
+    let i = s.tab_of(p)
+    let dir = s.panes[p].tabs[i].dir.clone()
+    if dir.is_empty() { return false }
+    let at = std.bytes.of_str(dir)
+    if bloodyfiles.Win.paste_file(at.view_of()) != 1 {
+        s.note = "The clipboard could not be saved here"
+        return true
+    }
+    let bytes: Vec<u8> = []
+    for n in 0..bloodyfiles.Win.pasted_len() { bytes.push(bloodyfiles.Win.pasted_byte(n).to_u8()) }
+    let path = std.text.from_utf8_lossy(bytes.view_of())
+    s.remember("C\t\t$path\n")
+    let _ = s.panes[p].tabs[i].load()
+    let made = base_name(path)
+    for row in 0..s.panes[p].tabs[i].shown.len() {
+        if s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].name == made { s.panes[p].tabs[i].cursor = row }
+    }
+    s.note = "Pasted as $made"
+    s.settle()
+    true
+}
+
+pub fn State.new_tab(s: State, dir: str) -> Tab needs { std.sys.Fs, bloodyfiles.Win } {
+    let t = Tab { dir: dir.clone(), hide_hidden: !s.show_hidden, hide_dots: s.prefs.dot_files == 0, media_only: s.prefs.view == 3 }
+    if s.panes.len() > 0 { t.spec = s.panes[s.active].tabs[s.tab_of(s.active)].spec }
+    t.group = s.group
+    t.heads = !s.grid()
+    t.now = s.now
+    let _ = t.load()
+    t
+}
+
+pub fn State.pin_tab(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let at = s.tab_at
+    if at >= s.panes[p].tabs.len() { return }
+    let was = s.panes[p].tabs[at].pinned
+    s.panes[p].tabs[at].pinned = !was
+    s.front_pins(p)
+    s.save_tabs()
+}
+
+pub fn State.front_pins(mut s: State, p: u64) {
+    let front = s.panes[p].tab
+    let pinned: Vec<Tab> = []
+    let rest: Vec<Tab> = []
+    let shown_pinned: Option<u64> = .None
+    let shown_rest: u64 = 0
+    let j: u64 = 0
+    let old = std.mem.replace(mut s.panes[p].tabs, [])
+    for t in move old {
+        if t.pinned {
+            if j == front { shown_pinned = .Some(pinned.len()) }
+            pinned.push(move t)
+        } else {
+            if j == front { shown_rest = rest.len() }
+            rest.push(move t)
+        }
+        j += 1
+    }
+    let count = pinned.len()
+    for t in move rest { pinned.push(move t) }
+    s.panes[p].tabs = move pinned
+    s.panes[p].tab = shown_pinned ?? (count + shown_rest)
+}
+
+pub fn State.pins_in(s: State, p: u64) -> u64 {
+    let n: u64 = 0
+    for t in 0..s.panes[p].tabs.len() {
+        if s.panes[p].tabs[t].pinned { n += 1 }
+    }
+    n
+}
+
+pub fn State.close_others(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    if s.tab_at >= s.panes[p].tabs.len() { return }
+    let keep: Vec<Tab> = []
+    let front: u64 = 0
+    let j: u64 = 0
+    let old = std.mem.replace(mut s.panes[p].tabs, [])
+    for t in move old {
+        if j == s.tab_at { front = keep.len() }
+        if j == s.tab_at || t.pinned { keep.push(move t) }
+        j += 1
+    }
+    s.panes[p].tabs = move keep
+    s.panes[p].tab = front
+    s.settle()
+}
+
+pub fn State.name_entered(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let text = s.prompt_text.trim().replace("\t", " ").replace("[", "(").replace("]", ")").clone()
+    let kind = s.prompt
+    s.prompt = .None
+    let p = s.active
+    if kind == .TabName {
+        let i = s.tab_of(p)
+        let own = base_name(s.panes[p].tabs[i].dir)
+        s.panes[p].tabs[i].name = if text == own { "" } else { move text }
+        s.save_tabs()
+        return
+    }
+    if text.is_empty() { return }
+    if kind == .SessionRename {
+        if s.session_at >= s.sessions.len() { return }
+        for n in 0..s.sessions.len() {
+            if n != s.session_at && s.sessions[n].name == text {
+                s.note = "A session already has that name"
+                return
+            }
+        }
+        s.sessions[s.session_at].name = move text
+        s.save_sessions()
+        return
+    }
+    let made = Session { name: text.clone(), tabs: s.open_tabs() }
+    for n in 0..s.sessions.len() {
+        if s.sessions[n].name == text {
+            s.sessions[n] = move made
+            s.save_sessions()
+            return
+        }
+    }
+    s.sessions.push(move made)
+    s.save_sessions()
+    s.note = "Session saved"
+}
+
+fn State.open_tabs(s: State) -> Vec<Saved> {
+    let tabs: Vec<Saved> = []
+    for q in 0..s.panes.len() {
+        if q == 1 && !s.dual { continue }
+        for t in 0..s.panes[q].tabs.len() {
+            tabs.push(Saved { pane: q, pinned: s.panes[q].tabs[t].pinned, name: s.panes[q].tabs[t].name.clone(), dir: s.panes[q].tabs[t].dir.clone() })
+        }
+    }
+    tabs
+}
+
+pub fn State.add_to_session(mut s: State, index: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if index >= s.sessions.len() { return }
+    let p = s.active
+    let t = s.tab_of(p)
+    let dir = s.panes[p].tabs[t].dir.clone()
+    for n in 0..s.sessions[index].tabs.len() {
+        if s.sessions[index].tabs[n].dir == dir {
+            s.note = "That folder is already in ${s.sessions[index].name}"
+            return
+        }
+    }
+    s.sessions[index].tabs.push(Saved { pane: 0, pinned: s.panes[p].tabs[t].pinned, name: s.panes[p].tabs[t].name.clone(), dir: move dir })
+    s.save_sessions()
+    s.note = "Added to ${s.sessions[index].name}"
+}
+
+pub fn State.remove_from_session(mut s: State, index: u64, tab: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if index >= s.sessions.len() || tab >= s.sessions[index].tabs.len() { return }
+    try { let _ = s.sessions[index].tabs.remove(tab)? } catch { std.NotFound { .. } => {} }
+    s.save_sessions()
+}
+
+pub fn State.move_in_session(mut s: State, index: u64, tab: u64) {
+    if s.row_held is .None || index != s.session_at || index >= s.sessions.len() { return }
+    let held = s.row_held ?? 0
+    if held >= s.sessions[index].tabs.len() || tab >= s.sessions[index].tabs.len() { return }
+    while held < tab {
+        s.sessions[index].tabs.swap(held, held + 1)
+        held += 1
+    }
+    while held > tab {
+        s.sessions[index].tabs.swap(held, held - 1)
+        held -= 1
+    }
+    s.row_held = .Some(held)
+}
+
+pub fn State.replace_session(mut s: State, index: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if index >= s.sessions.len() { return }
+    s.sessions[index].tabs = s.open_tabs()
+    s.save_sessions()
+    s.note = "${s.sessions[index].name} now holds the open tabs"
+}
+
+pub fn State.open_session(mut s: State, index: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if index >= s.sessions.len() || s.panes.len() < 2 { return }
+    let second = false
+    for q in 0..2u64 {
+        let tabs: Vec<Tab> = []
+        for n in 0..s.sessions[index].tabs.len() {
+            if s.sessions[index].tabs[n].pane != q { continue }
+            let t = s.new_tab(s.sessions[index].tabs[n].dir.clone())
+            t.name = s.sessions[index].tabs[n].name.clone()
+            t.pinned = s.sessions[index].tabs[n].pinned
+            tabs.push(move t)
+        }
+        if tabs.is_empty() { continue }
+        if q == 1 { second = true }
+        s.panes[q].tabs = move tabs
+        s.panes[q].tab = 0
+        s.front_pins(q)
+    }
+    s.dual = second
+    s.active = 0
+    s.settings_open = false
+    s.save_tabs()
+    s.settle()
+}
+
+pub fn State.drop_session(mut s: State, index: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if index >= s.sessions.len() { return }
+    let ask = std.bytes.of_str("Remove the session \"${s.sessions[index].name}\"? Its folders are not touched.")
+    if bloodyfiles.Win.confirm(ask.view_of()) != 1 { return }
+    try { let _ = s.sessions.remove(index)? } catch { std.NotFound { .. } => {} }
+    s.session_open = .None
+    s.save_sessions()
+}
+
+fn saved_line(t: Saved) -> str {
+    let pinned = if t.pinned { "1" } else { "0" }
+    "${t.pane}\t$pinned\t${t.name}\t${t.dir}\n"
+}
+
+fn saved_from(line: str) -> Option<Saved> {
+    let parts: Vec<str> = []
+    for part in line.split("\t") { parts.push(part.clone()) }
+    if parts.len() != 4 { return .None }
+    .Some(Saved { pane: if parts[0] == "1" { 1 } else { 0 }, pinned: parts[1] == "1", name: parts[2].clone(), dir: parts[3].trim().clone() })
+}
+
+fn State.write_list(mut s: State, file: str, text: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        put_file(join_path(s.config, file), text)
+    } catch { std.sys.IoError { .. } => s.note = "It could not be saved" }
+}
+
+fn State.read_list(s: State, file: str) -> str needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return "" }
+    bloodyfiles.Win.save_wait()
+    let text = ""
+    try { text = std.sys.Fs.read_text(join_path(s.config, file))?.clone() } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    text
+}
+
+pub fn State.save_sessions(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let text = ""
+    for n in 0..s.sessions.len() {
+        text.push("[${s.sessions[n].name}]\n")
+        for k in 0..s.sessions[n].tabs.len() {
+            let t = s.sessions[n].tabs[k]
+            text.push(saved_line(Saved { pane: t.pane, pinned: t.pinned, name: t.name.clone(), dir: t.dir.clone() }))
+        }
+    }
+    s.write_list("sessions.txt", text)
+}
+
+pub fn State.save_tabs(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let text = ""
+    for q in 0..s.panes.len() {
+        for t in 0..s.panes[q].tabs.len() {
+            if !s.panes[q].tabs[t].pinned { continue }
+            text.push(saved_line(Saved { pane: q, pinned: true, name: s.panes[q].tabs[t].name.clone(), dir: s.panes[q].tabs[t].dir.clone() }))
+        }
+    }
+    s.write_list("tabs.txt", text)
+}
+
+pub fn State.load_tabs(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let sessions = s.read_list("sessions.txt")
+    for line in sessions.split("\n") {
+        if line.starts_with("[") {
+            let name = line.trim().replace("[", "").replace("]", "").clone()
+            s.sessions.push(Session { name: move name })
+        } else if saved_from(line) is .Some(t) && !s.sessions.is_empty() {
+            let last = s.sessions.len() - 1
+            s.sessions[last].tabs.push(move t)
+        }
+    }
+    let pinned = s.read_list("tabs.txt")
+    for q in 0..s.panes.len() {
+        let front: Vec<Tab> = []
+        for line in pinned.split("\n") {
+            if saved_from(line) is .Some(t) && t.pane == q {
+                let made = s.new_tab(t.dir.clone())
+                made.name = t.name.clone()
+                made.pinned = true
+                front.push(move made)
+            }
+        }
+        if front.is_empty() { continue }
+        let count = front.len()
+        let old = std.mem.replace(mut s.panes[q].tabs, [])
+        for t in move old { front.push(move t) }
+        s.panes[q].tabs = move front
+        s.panes[q].tab += count
+    }
+    s.settle()
+}
+
+pub fn trail_room(height: f32) -> u64 {
+    let room = ((height - 120.0) / 28.0).to_u64()
+    if room < 1 { 1 } else { room }
+}
+
+pub fn trail_most(count: u64, room: u64) -> u64 { if count <= room { 0 } else { count - room + 2 } }
+
+fn State.trail_height(s: State) -> f32 needs { bloodyfiles.Win } {
+    let size = bloodyfiles.Win.client_size()
+    if size == 0 { 720.0 } else { (size >> 16).to_f32() }
+}
+
+pub fn State.trail_scroll(mut s: State, column: u64, dy: f32) needs { bloodyfiles.Win } {
+    if column >= s.trail.len() { return }
+    let travel = s.trail_wheel + dy * (if s.prefs.wheel == 2 { 4.0 } else if s.prefs.wheel == 1 { 2.0 } else { 1.0 })
+    let rows = (travel / 28.0).to_i64()
+    s.trail_wheel = travel - rows.to_f32() * 28.0
+    let most = trail_most(s.trail[column].names.len(), trail_room(s.trail_height())).to_i64()
+    let top = s.trail[column].top.to_i64()
+    if top > most { top = most }
+    top += rows
+    if top > most { top = most }
+    if top < 0 { top = 0 }
+    s.trail[column].top = top.to_u64()
+    s.trail_rev += 1
+}
+
+pub fn State.trail_to(mut s: State, column: u64, at: f32) needs { bloodyfiles.Win } {
+    if column >= s.trail.len() { return }
+    let part: f32 = if at < 0.0 { 0.0 } else if at > 1.0 { 1.0 } else { at }
+    let most = trail_most(s.trail[column].names.len(), trail_room(s.trail_height()))
+    s.trail[column].top = (part * most.to_f32() + 0.5).to_u64()
+    s.trail_rev += 1
+}
+
+pub fn State.read_trail(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.prefs.view != 2 || s.dual {
+        if !s.trail.is_empty() { s.trail_rev += 1 }
+        s.trail.clear()
+        s.trail_for = ""
+        return
+    }
+    let dir = s.panes[s.active].tabs[s.tab_of(s.active)].dir.clone()
+    if dir == s.trail_for { return }
+    s.trail_for = dir.clone()
+    s.trail_rev += 1
+    s.trail.clear()
+    let found: Vec<Trail> = []
+    let child = dir
+    while found.len() < 2 {
+        let above = parent_path(child)
+        if above.is_empty() { break }
+        let (items, _) = list_folder(above)
+        let spec = SortSpec {}
+        items.sort_by({ a, b => compare(a, b, spec) })
+        let column = Trail { dir: above.clone() }
+        let under = base_name(child).lower()
+        for it in items {
+            let is_child = it.name.lower() == under
+            if !is_child && ((it.hidden && !s.show_hidden) || !it.dir) { continue }
+            if is_child { column.at = column.names.len() }
+            column.names.push(it.name.clone())
+            column.dirs.push(it.dir)
+        }
+        column.top = if column.at > 10 { column.at - 10 } else { 0 }
+        found.push(move column)
+        child = above
+    }
+    while !found.is_empty() {
+        let last = found.len() - 1
+        try { s.trail.push(found.remove(last)?) } catch { std.NotFound { .. } => break }
+    }
+}

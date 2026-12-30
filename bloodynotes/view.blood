@@ -1,0 +1,940 @@
+namespace bloodynotes
+
+const WINDOW: u32 = 0x120809
+const PAGE: u32 = 0x190B0D
+const LINE: u32 = 0x35191D
+const BORDER: u32 = 0x482228
+const FILL: u32 = 0x24121A
+const PILL: u32 = 0x2E1519
+const HOVER: u32 = 0x27110F
+const PICKED: u32 = 0x3A181D
+const TEXT: u32 = 0xF4E9E7
+const SECOND: u32 = 0xC3ABAA
+const THIRD: u32 = 0x8C6E70
+const DIM: u32 = 0x5C4244
+const ACCENT: u32 = 0xF0525B
+const DEEP: u32 = 0xFF3B3B
+const GRID_LINE: u32 = 0x6E4A50
+const SELECTION: u32 = 0x7A1F29
+const FOUND: u32 = 0x4E2A14
+const INPUT: u32 = 0x1B0D10
+const INPUT_HOVER: u32 = 0x6A333B
+
+const TITLE_H: f32 = 44.0
+const MENU_H: f32 = 34.0
+const BAR_H: f32 = 40.0
+const STATUS_H: f32 = 28.0
+const SCROLL_W: f32 = 22.0
+const BAR_INSET: f32 = 8.0
+
+fn paint(rgb: u32) -> ui.Color needs { bloodynotes.Native } { ui.Color.from_rgb(bloodynotes.Native.tint(rgb), 1.0) }
+fn clear() -> ui.Color { ui.Color.from_rgb(0, 0.0) }
+fn pad(l: f32, t: f32, r: f32, b: f32) -> ui.Insets { ui.Insets { left: l, top: t, right: r, bottom: b } }
+
+fn ink(mut v: ui.View<Msg>, rgb: u32, size: f32) -> ui.StyleId needs { bloodynotes.Native } {
+    v.style(ui.Style { color: .Some(paint(rgb)), font: ui.Font.sized(size, ui.FACE_REGULAR) })
+}
+
+/// A filled rectangle. It is drawn as triangles split both ways: one split alone leaves a faint
+/// line along the shared edge.
+fn block(mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, colour: ui.Color) {
+    let a = ui.canvas.Pt.new(x0, y0)
+    let b = ui.canvas.Pt.new(x1, y0)
+    let d = ui.canvas.Pt.new(x1, y1)
+    let e = ui.canvas.Pt.new(x0, y1)
+    c.tri_solid(a, b, d, colour, 0)
+    c.tri_solid(a, d, e, colour, 0)
+    c.tri_solid(a, b, e, colour, 0)
+    c.tri_solid(b, d, e, colour, 0)
+}
+
+fn button(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) needs { bloodynotes.Native } {
+    let st = v.style(ui.Style { bg: .Some(if on { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(PILL)), radius: 6.0 })
+    let text = ink(mut v, if on { TEXT } else { SECOND }, 12.5)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+        v.text("t", label.clone(), text)
+    }
+    v.on_click(move msg)
+}
+
+/// The numbers match blood_bn_titlebar in notes.c.
+/// The logo: a drop of blood.
+fn drop(mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    v.canvas("logo", ui.Size { w: 20.0, h: 24.0 }, { mut c, _t =>
+        let colour = paint(ACCENT)
+        let smooth = ui.canvas.StrokeStyle { ink: colour, width: 1.0 }
+        let side: Vec<ui.canvas.Pt> = []
+        for n in 0..13u64 { side.push(curve(n, 10.0, 2.0, 7.4, 6.4, 2.6, 10.0, 2.6, 15.0)) }
+        for n in 1..13u64 { side.push(curve(n, 2.6, 15.0, 2.6, 24.6, 17.4, 24.6, 17.4, 15.0)) }
+        for n in 1..13u64 { side.push(curve(n, 17.4, 15.0, 17.4, 10.0, 12.6, 6.4, 10.0, 2.0)) }
+        let middle = ui.canvas.Pt.new(10.0, 14.0)
+        for n in 1..side.len() {
+            c.tri_solid(middle, side[n - 1], side[n], colour, 0)
+            c.line(side[n - 1], side[n], smooth)
+        }
+    })
+}
+
+fn curve(n: u64, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32) -> ui.canvas.Pt {
+    let t: f32 = n.to_f32() / 12.0
+    let u: f32 = 1.0 - t
+    let p: f32 = u * u * u
+    let q: f32 = 3.0 * u * u * t
+    let r: f32 = 3.0 * u * t * t
+    let s: f32 = t * t * t
+    ui.canvas.Pt.new(p * ax + q * bx + r * cx + s * dx, p * ay + q * by + r * cy + s * dy)
+}
+
+fn arrow(mut v: ui.View<Msg>, key: str, label: str, live: bool, by: i64) needs { bloodynotes.Native } {
+    let st = v.style(ui.Style { hover_bg: .Some(if live { paint(PILL) } else { clear() }), radius: 6.0 })
+    let mark = ink(mut v, if live { TEXT } else { DIM }, 16.0)
+    v.row(key, ui.Box { w: .Fixed { pt: 26.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+        v.text("t", label.clone(), mark)
+    }
+    v.on_click(.TabScroll { by })
+}
+
+fn tab_strip(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let n = s.docs.len()
+    let width: f32 = s.tab_w.to_f32()
+    let over = s.tab_shown < n
+    let first = s.tab_first
+    let last = u64_min(n, first + s.tab_shown)
+    v.stack("titlearea", ui.Box { h: .Fixed { pt: TITLE_H } }) { mut v =>
+    v.row("title", ui.Box { h: .Fixed { pt: TITLE_H }, gap: 4.0, align: .Center, pad: pad(12.0, 0.0, 140.0, 0.0) }) { mut v =>
+        v.row("brand", ui.Box { w: .Fixed { pt: 22.0 }, align: .Center }) { mut v => drop(mut v) }
+        if over { arrow(mut v, "back", "‹", first > 0, -1) }
+        for i in first..last {
+            let on = i == s.active
+            let st = v.style(ui.Style { bg: .Some(if on { paint(PILL) } else { clear() }), hover_bg: .Some(paint(if on { PILL } else { HOVER })), border: .Some(if on { paint(BORDER) } else { clear() }), border_w: 1.0, radius: 8.0 })
+            let close_st = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0 })
+            let label = ink(mut v, if on { TEXT } else { SECOND }, 12.0)
+            let dirty = s.docs[i].dirty()
+            let name = title_of(s.docs[i])
+            let room = ((width - 44.0) / 7.0).to_u64()
+            let short = if name.len() > room && room > 2 { "${name[0..name.floor_char_boundary(room - 2)]}.." } else { name }
+            if s.renaming is .Some(r) && r == i {
+                let box = input(mut v)
+                v.row("renaming", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 32.0 }, align: .Center }) { mut v =>
+                    v.field("name", "Name", s.rename_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 28.0 }, style: box }, { move text => Msg.RenameTyped { text: text.clone() } })
+                    v.key(.Enter, ui.Mods {}, .RenameDone)
+                    v.key(.Escape, ui.Mods {}, .RenameCancel)
+                }
+            } else {
+                v.row_ix(i, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 32.0 }, gap: 4.0, align: .Center, style: st, pad: pad(10.0, 0.0, 4.0, 0.0) }) { mut v =>
+                    v.text("n", short, label)
+                    v.space()
+                    v.row("x", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, justify: .Center, style: close_st }) { mut v =>
+                        let mark = ink(mut v, if dirty { ACCENT } else { THIRD }, 12.0)
+                        v.text("m", if dirty { "●" } else { "✕" }, mark)
+                    }
+                    v.on_click(.CloseTabAt { tab: i })
+                }
+                let held = s.tab_held is .Some(_)
+                v.on_input({ move ev =>
+                    match ev.kind {
+                        .Down { button, clicks } => if button == .Middle {
+                            ui.Reply.Send(Msg.CloseTabAt { tab: i })
+                        } else if button == .Left && ev.x < ev.rect.w - 28.0 {
+                            ui.Reply.Send(Msg.TabDown { tab: i, x: ev.rect.x + ev.x, clicks })
+                        } else {
+                            ui.Reply.Pass
+                        }
+                        .Move => if held { ui.Reply.Send(Msg.TabOver { x: ev.rect.x + ev.x }) } else { .Pass }
+                        .Up { button: _ } => if held { ui.Reply.Send(Msg.TabUp) } else { .Pass }
+                        .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.TabScroll { by: if dy > 0.0 { 1 } else { -1 } })
+                        _ => .Pass
+                    }
+                })
+            }
+        }
+        if over { arrow(mut v, "on", "›", last < n, 1) }
+        button(mut v, "plus", "+", false, .Do { cmd: .New })
+    }
+        if over {
+            let track: f32 = s.tab_shown.to_f32() * (width + 4.0) - 4.0
+            let thumb: f32 = track * s.tab_shown.to_f32() / n.to_f32()
+            let at: f32 = (track - thumb) * first.to_f32() / (n - s.tab_shown).to_f32()
+            let rail = v.style(ui.Style { bg: .Some(paint(PILL)), radius: 2.0 })
+            let grip = v.style(ui.Style { bg: .Some(paint(ACCENT)), radius: 2.0 })
+            v.col("slide", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.space()
+                v.row("hold", ui.Box { h: .Fixed { pt: 6.0 }, pad: pad(68.0, 0.0, 0.0, 0.0) }) { mut v =>
+                    v.stack("bar", ui.Box { w: .Fixed { pt: track }, h: .Fixed { pt: 6.0 } }) { mut v =>
+                        v.col("low", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, pad: pad(0.0, 3.0, 0.0, 0.0) }) { mut v =>
+                            v.col("rail", ui.Box { w: .Fill, h: .Fixed { pt: 3.0 }, style: rail }) { mut _v => }
+                        }
+                        v.row("at", ui.Box { w: .Fill, h: .Fixed { pt: 6.0 }, pad: pad(at, 3.0, 0.0, 0.0) }) { mut v =>
+                            v.col("grip", ui.Box { w: .Fixed { pt: thumb }, h: .Fixed { pt: 3.0 }, style: grip }) { mut _v => }
+                        }
+                        v.on_drag({ ev => .Some(Msg.TabDrag { at: ev.x / ev.rect.w }) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy)
+enum Glyph {
+    Lists
+    Link
+    Table
+    Clear
+    Bold
+    Italic
+    Strike
+}
+
+fn pen(mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, st: ui.canvas.StrokeStyle) {
+    let k: f32 = 0.75
+    c.line(ui.canvas.Pt.new(x0 * k, y0 * k), ui.canvas.Pt.new(x1 * k, y1 * k), st)
+}
+
+fn bow(mut c: ui.canvas.Ctx, x: f32, y: f32, r: f32, from: f32, to: f32, st: ui.canvas.StrokeStyle) {
+    let k: f32 = 0.75
+    c.arc(ui.canvas.Pt.new(x * k, y * k), r * k, from, to, st)
+}
+
+fn tool_icon(mut v: ui.View<Msg>, key: str, glyph: Glyph) needs { bloodynotes.Native } {
+    let colour = paint(SECOND)
+    v.canvas(key, ui.Size { w: 18.0, h: 18.0 }, { mut c, _t =>
+        let st = ui.canvas.StrokeStyle { ink: colour, width: 1.5 }
+        let bold = ui.canvas.StrokeStyle { ink: colour, width: 2.1 }
+        let quarter: f32 = 1.5707964
+        match glyph {
+            .Lists => {
+                for y in [6.0f32, 12.0, 18.0] {
+                    pen(mut c, 8.5, y, 21.0, y, st)
+                    pen(mut c, 3.0, y, 3.6, y, bold)
+                }
+            }
+            .Link => {
+                pen(mut c, 7.0, 7.0, 9.0, 7.0, st)
+                pen(mut c, 7.0, 17.0, 9.0, 17.0, st)
+                bow(mut c, 7.0, 12.0, 5.0, quarter, 3.0 * quarter, st)
+                pen(mut c, 15.0, 7.0, 17.0, 7.0, st)
+                pen(mut c, 15.0, 17.0, 17.0, 17.0, st)
+                bow(mut c, 17.0, 12.0, 5.0, 0.0 - quarter, quarter, st)
+                pen(mut c, 8.0, 12.0, 16.0, 12.0, st)
+            }
+            .Table => {
+                for n in [3.0f32, 9.0, 15.0, 21.0] {
+                    pen(mut c, 3.0, n, 21.0, n, st)
+                }
+                for n in [3.0f32, 12.0, 21.0] {
+                    pen(mut c, n, 3.0, n, 21.0, st)
+                }
+            }
+            .Clear => {
+                pen(mut c, 4.0, 7.0, 4.0, 4.0, st)
+                pen(mut c, 4.0, 4.0, 20.0, 4.0, st)
+                pen(mut c, 20.0, 4.0, 20.0, 7.0, st)
+                pen(mut c, 5.0, 20.0, 11.0, 20.0, st)
+                pen(mut c, 13.0, 4.0, 8.0, 20.0, st)
+                let red = ui.canvas.StrokeStyle { ink: paint(ACCENT), width: 1.5 }
+                pen(mut c, 15.0, 15.0, 20.0, 20.0, red)
+                pen(mut c, 20.0, 15.0, 15.0, 20.0, red)
+            }
+            .Bold => {
+                pen(mut c, 7.0, 4.0, 7.0, 20.0, bold)
+                pen(mut c, 7.0, 4.0, 13.5, 4.0, bold)
+                bow(mut c, 13.5, 8.0, 4.0, 0.0 - quarter, quarter, bold)
+                pen(mut c, 7.0, 12.0, 14.5, 12.0, bold)
+                bow(mut c, 14.5, 16.0, 4.0, 0.0 - quarter, quarter, bold)
+                pen(mut c, 7.0, 20.0, 14.5, 20.0, bold)
+            }
+            .Italic => {
+                pen(mut c, 10.0, 4.0, 19.0, 4.0, st)
+                pen(mut c, 5.0, 20.0, 14.0, 20.0, st)
+                pen(mut c, 15.0, 4.0, 9.0, 20.0, st)
+            }
+            .Strike => {
+                pen(mut c, 17.0, 4.0, 10.0, 4.0, st)
+                bow(mut c, 10.0, 8.0, 4.0, 2.0 * quarter, 3.0 * quarter, st)
+                bow(mut c, 14.0, 16.0, 4.0, 0.0 - quarter, quarter, st)
+                pen(mut c, 6.0, 8.0, 7.5, 10.5, st)
+                pen(mut c, 14.0, 20.0, 6.0, 20.0, st)
+                pen(mut c, 4.0, 12.0, 20.0, 12.0, st)
+            }
+        }
+    })
+}
+
+fn tool(mut v: ui.View<Msg>, key: str, glyph: Glyph, arrow: bool, move msg: Msg) needs { bloodynotes.Native } {
+    let st = v.style(ui.Style { hover_bg: .Some(paint(PILL)), radius: 6.0 })
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 4.0, align: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        tool_icon(mut v, "i", glyph)
+        if arrow {
+            v.canvas("a", ui.Size { w: 8.0, h: 8.0 }, { mut c, _t =>
+                let st = ui.canvas.StrokeStyle { ink: paint(THIRD), width: 1.3 }
+                c.line(ui.canvas.Pt.new(0.8, 2.6), ui.canvas.Pt.new(4.0, 5.8), st)
+                c.line(ui.canvas.Pt.new(4.0, 5.8), ui.canvas.Pt.new(7.2, 2.6), st)
+            })
+        }
+    }
+    v.on_click(move msg)
+}
+
+fn menu_bar(mut v: ui.View<Msg>, s: State) needs { bloodynotes.Native } {
+    let open: Option<MenuKind> = if s.menu is .Some(m) { .Some(m.kind) } else { .None }
+    let left: f32 = if v.vp().w > 760.0 { (v.vp().w - 320.0) / 2.0 } else { 160.0 }
+    v.row("menus", ui.Box { h: .Fixed { pt: MENU_H }, gap: 2.0, align: .Center, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        v.row("words", ui.Box { w: .Fixed { pt: left - 8.0 }, gap: 2.0, align: .Center }) { mut v =>
+            button(mut v, "file", "File", open == .Some(.File), .OpenMenu { kind: .File, x: 8.0 })
+            button(mut v, "edit", "Edit", open == .Some(.Edit), .OpenMenu { kind: .Edit, x: 52.0 })
+            button(mut v, "view", "View", open == .Some(.View), .OpenMenu { kind: .View, x: 98.0 })
+        }
+        if s.toolbar {
+            button(mut v, "heading", "H1 ▾", open == .Some(.Headings), .OpenMenu { kind: .Headings, x: left })
+            tool(mut v, "lists", .Lists, true, .OpenMenu { kind: .Lists, x: left + 46.0 })
+            tool(mut v, "bold", .Bold, false, .Do { cmd: .Bold })
+            tool(mut v, "italic", .Italic, false, .Do { cmd: .Italic })
+            tool(mut v, "strike", .Strike, false, .Do { cmd: .Strike })
+            tool(mut v, "link", .Link, false, .Do { cmd: .Link })
+            tool(mut v, "table", .Table, true, .OpenMenu { kind: .Table, x: left + 200.0 })
+            tool(mut v, "clear", .Clear, false, .Do { cmd: .ClearFormat })
+        }
+        v.space()
+        let how = ink(mut v, SECOND, 11.5)
+        v.text("saving", s.saving, how)
+    }
+}
+
+struct Entry {
+    label: str
+    hint: str = ""
+    cmd: Cmd = .CloseBar
+    rule: bool = false
+    live: bool = true
+    size: f32 = 13.0
+}
+
+fn entry(label: str, hint: str, cmd: Cmd) -> Entry { Entry { label: label.clone(), hint: hint.clone(), cmd } }
+fn line_between() -> Entry { Entry { label: "", rule: true } }
+
+fn entries(s: State, kind: MenuKind) -> Vec<Entry> needs { bloodynotes.Native } {
+    let out: Vec<Entry> = []
+    let a = s.active
+    let (from, to) = s.docs[a].selection()
+    let picked = from != to
+    match kind {
+        .File => {
+            out.push(entry("New tab", "Ctrl+N", .New))
+            out.push(entry("Open...", "Ctrl+O", .Open))
+            out.push(entry("Save", "Ctrl+S", .Save))
+            out.push(entry("Save as...", "Ctrl+Shift+S", .SaveAs))
+            out.push(entry("Save all", "", .SaveAll))
+            out.push(entry("New window", "Ctrl+Shift+N", .NewWindow))
+            out.push(entry("Print...", "Ctrl+P", .Print))
+            out.push(line_between())
+            out.push(entry("Close tab", "Ctrl+W", .CloseTab))
+            out.push(entry("Exit", "", .Exit))
+        }
+        .Edit => {
+            out.push(Entry { label: "Undo", hint: "Ctrl+Z", cmd: .Undo, live: s.docs[a].undo.len() > 0 })
+            out.push(Entry { label: "Redo", hint: "Ctrl+Y", cmd: .Redo, live: s.docs[a].redo.len() > 0 })
+            out.push(line_between())
+            out.push(Entry { label: "Cut", hint: "Ctrl+X", cmd: .Cut, live: picked })
+            out.push(Entry { label: "Copy", hint: "Ctrl+C", cmd: .Copy, live: picked })
+            out.push(entry("Paste", "Ctrl+V", .Paste))
+            out.push(Entry { label: "Delete", hint: "Del", cmd: .Delete, live: picked })
+            out.push(line_between())
+            out.push(entry("Find...", "Ctrl+F", .Find))
+            out.push(entry("Find next", "F3", .FindNext))
+            out.push(entry("Find previous", "Shift+F3", .FindPrev))
+            out.push(entry("Replace...", "Ctrl+H", .Replace))
+            out.push(entry("Go to line...", "Ctrl+G", .GoTo))
+            out.push(line_between())
+            out.push(entry("Select all", "Ctrl+A", .SelectAll))
+            out.push(entry("Time/Date", "F5", .Stamp))
+        }
+        .View => {
+            out.push(entry("Zoom in", "Ctrl+Plus", .ZoomIn))
+            out.push(entry("Zoom out", "Ctrl+Minus", .ZoomOut))
+            out.push(entry("Restore zoom", "Ctrl+0", .ZoomReset))
+            out.push(line_between())
+            out.push(entry(if s.status { "✓ Status bar" } else { "Status bar" }, "", .StatusBar))
+            out.push(entry(if s.wrap { "✓ Word wrap" } else { "Word wrap" }, "", .Wrap))
+            out.push(line_between())
+            out.push(entry(if s.spell { "✓ Spelling" } else { "Spelling" }, "", .Spelling))
+            out.push(line_between())
+            for n in 0..4u64 {
+                let name = font_name(n)
+                out.push(entry(if s.font == n { "✓ $name" } else { name }, "", .Font { face: n }))
+            }
+            out.push(line_between())
+            out.push(entry("Settings...", "Ctrl+,", .Settings))
+        }
+        .Headings => {
+            let names = ["Title", "Subtitle", "Heading", "Subheading", "Section", "Subsection"]
+            let level: u64 = 1
+            for name in names {
+                let size: f32 = if level == 1 { 18.0 } else if level == 2 { 16.5 } else if level == 3 { 15.0 } else if level == 4 { 14.0 } else if level == 5 { 13.5 } else { 13.0 }
+                out.push(Entry { label: name.clone(), cmd: .Heading { level }, size })
+                level += 1
+            }
+            out.push(entry("Body", "", .Heading { level: 0 }))
+        }
+        .Lists => {
+            out.push(entry("Bulleted list", "", .Bulleted))
+            out.push(entry("Numbered list", "", .Numbered))
+            out.push(line_between())
+            out.push(entry("Increase indent", "", .IndentMore))
+            out.push(entry("Decrease indent", "", .IndentLess))
+        }
+        .Table => {
+            let inside = s.docs[a].in_table()
+            out.push(entry("Insert table", "3 × 3", .Table { columns: 3, rows: 3 }))
+            out.push(line_between())
+            out.push(Entry { label: "Insert row below", cmd: .RowBelow, live: inside })
+            out.push(Entry { label: "Insert column right", cmd: .ColumnRight, live: inside })
+            out.push(Entry { label: "Delete row", cmd: .DeleteRow, live: inside })
+            out.push(Entry { label: "Delete column", cmd: .DeleteColumn, live: inside })
+        }
+        .Font => {}
+        .Context => {
+            for i in 0..s.suggestions.len() { out.push(entry(s.suggestions[i], "", .Suggestion { pick: i })) }
+            if s.suggestions.len() > 0 { out.push(line_between()) }
+            out.push(Entry { label: "Undo", hint: "Ctrl+Z", cmd: .Undo, live: s.docs[a].undo.len() > 0 })
+            out.push(line_between())
+            out.push(Entry { label: "Cut", hint: "Ctrl+X", cmd: .Cut, live: picked })
+            out.push(Entry { label: "Copy", hint: "Ctrl+C", cmd: .Copy, live: picked })
+            out.push(entry("Paste", "Ctrl+V", .Paste))
+            out.push(Entry { label: "Delete", hint: "Del", cmd: .Delete, live: picked })
+            out.push(line_between())
+            out.push(entry("Select all", "Ctrl+A", .SelectAll))
+        }
+    }
+    out
+}
+
+const MENU_W: f32 = 250.0
+const HEADS_W: f32 = 170.0
+const ENTRY_H: f32 = 28.0
+
+const GRID: f32 = 168.0
+
+fn table_grid(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let label = v.style(ui.Style { color: .Some(paint(THIRD)), font: ui.Font.sized(11.5, ui.FACE_REGULAR), overlay: true })
+    v.col("grid", ui.Box { h: .Fixed { pt: GRID }, gap: 4.0, pad: pad(8.0, 2.0, 8.0, 4.0) }) { mut v =>
+        v.text("h", if s.pick_rows > 0 { "${s.pick_columns} × ${s.pick_rows} table" } else { "Insert table" }, label)
+        for r in 1..6u64 {
+            v.row_ix(r, ui.Box { h: .Fixed { pt: 24.0 }, gap: 4.0 }) { mut v =>
+                for c in 1..6u64 {
+                    let on = c <= s.pick_columns && r <= s.pick_rows
+                    let st = v.style(ui.Style { bg: .Some(if on { paint(SELECTION) } else { clear() }), border: .Some(paint(if on { ACCENT } else { BORDER })), border_w: 1.0, radius: 4.0, overlay: true })
+                    v.col_ix(c, ui.Box { w: .Fixed { pt: 24.0 }, h: .Fixed { pt: 24.0 }, style: st }) { mut _v => }
+                    v.on_input({ move ev =>
+                        match ev.kind {
+                            .Move => ui.Reply.Send(Msg.TableHover { columns: c, rows: r })
+                            .Down { button: _, clicks: _ } => ui.Reply.Send(Msg.Do { cmd: .Table { columns: c, rows: r } })
+                            _ => .Pass
+                        }
+                    })
+                }
+            }
+        }
+    }
+}
+
+fn entry_height(e: Entry) -> f32 { if e.rule { 9.0 } else if e.size > 13.0 { e.size + 11.0 } else { ENTRY_H - 2.0 } }
+
+fn popup(s: State, m: Menu, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let list = entries(s, m.kind)
+    let w = v.vp().w
+    let h = v.vp().h
+    let grid: f32 = if m.kind == .Table { GRID } else { 0.0 }
+    let tall: f32 = 10.0 + grid
+    for e in list { tall += entry_height(e) }
+    let across: f32 = if m.kind == .Headings { HEADS_W } else { MENU_W }
+    let x: f32 = if m.x + across > w - 6.0 { w - across - 6.0 } else { m.x }
+    let y: f32 = if m.y + tall > h - 6.0 { if h - tall - 6.0 > 0.0 { h - tall - 6.0 } else { 0.0 } } else { m.y }
+    let veil = v.style(ui.Style { overlay: true })
+    v.col("veil", ui.Box { w: .Fill, h: .Fill, style: veil, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(paint(FILL)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 8.0, overlay: true })
+        v.col("panel", ui.Box { w: .Fixed { pt: across }, h: .Fixed { pt: tall }, style: panel, pad: ui.Insets.all(5.0) }) { mut v =>
+            if m.kind == .Table { table_grid(s, mut v) }
+            for n in 0..list.len() {
+                if list[n].rule {
+                    let st = v.style(ui.Style { bg: .Some(paint(BORDER)), overlay: true })
+                    v.col_ix(n, ui.Box { h: .Fixed { pt: 9.0 }, pad: pad(6.0, 4.0, 6.0, 4.0) }) { mut v =>
+                        v.col("l", ui.Box { h: .Fixed { pt: 1.0 }, style: st }) { mut _v => }
+                    }
+                } else {
+                    let live = list[n].live
+                    let st = v.style(ui.Style { hover_bg: .Some(if live { paint(PICKED) } else { clear() }), radius: 5.0, overlay: true })
+                    let name = v.style(ui.Style { color: .Some(paint(if live { TEXT } else { DIM })), font: ui.Font.sized(list[n].size, ui.FACE_REGULAR), overlay: true })
+                    let side = v.style(ui.Style { color: .Some(paint(THIRD)), font: ui.Font.sized(12.0, ui.FACE_REGULAR), overlay: true })
+                    v.row_ix(n, ui.Box { h: .Fixed { pt: entry_height(list[n]) }, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+                        v.text("t", list[n].label.clone(), name)
+                        v.space()
+                        v.text("h", list[n].hint.clone(), side)
+                    }
+                    if live { v.on_click(.Do { cmd: list[n].cmd }) }
+                }
+            }
+        }
+        v.key(.Escape, ui.Mods {}, .CloseMenu)
+    }
+    v.on_input({ move ev =>
+        let px = ev.rect.x + ev.x
+        let py = ev.rect.y + ev.y
+        let inside = px >= x && px < x + across && py >= y && py < y + tall
+        match ev.kind {
+            .Down { button: _, clicks: _ } => if inside { .Pass } else { ui.Reply.Send(Msg.CloseMenu) }
+            _ => .Pass
+        }
+    })
+}
+
+fn input(mut v: ui.View<Msg>) -> ui.StyleId needs { bloodynotes.Native } {
+    v.style(ui.Style {
+        bg: .Some(paint(INPUT))
+        border: .Some(paint(BORDER))
+        hover_border: .Some(paint(INPUT_HOVER))
+        pressed_border: .Some(paint(ACCENT))
+        border_w: 1.0
+        radius: 8.0
+        color: .Some(paint(TEXT))
+        font: ui.Font.sized(13.0, ui.FACE_REGULAR)
+    })
+}
+
+fn box_of(width: f32, st: ui.StyleId) -> ui.FieldSpec { ui.FieldSpec { w: .Fixed { pt: width }, h: .Fixed { pt: 30.0 }, style: st } }
+
+fn found_text(s: State) -> str {
+    if !s.note.is_empty() { return s.note.clone() }
+    if s.find.is_empty() { return "" }
+    let more: str = if s.counted && s.matches < 1000000 { "" } else { "+" }
+    if s.matches == 0 { return if s.counted { "No results" } else { "Searching..." } }
+    "${s.match_at} of ${s.matches}$more"
+}
+
+fn find_bar(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let label = ink(mut v, THIRD, 12.0)
+    let st = input(mut v)
+    v.row("bar", ui.Box { h: .Fixed { pt: BAR_H }, gap: 6.0, align: .Center, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+        if s.bar == .Link {
+            v.field("first", "Address", s.url, box_of(420.0, st), { move text => Msg.UrlTyped { text: text.clone() } })
+            button(mut v, "add", "Add link", false, .Submit)
+        } else if s.bar == .GoTo {
+            v.field("first", "Line number", s.line, box_of(160.0, st), { move text => Msg.LineTyped { text: text.clone() } })
+            button(mut v, "go", "Go to", false, .Submit)
+        } else {
+            v.field("first", "Find", s.find, box_of(240.0, st), { move text => Msg.FindTyped { text: text.clone() } })
+            v.row("found", ui.Box { w: .Fixed { pt: 86.0 }, h: .Fixed { pt: 28.0 }, align: .Center, pad: pad(2.0, 0.0, 0.0, 0.0) }) { mut v =>
+                v.text("t", found_text(s), label)
+            }
+            button(mut v, "prev", "↑", false, .Do { cmd: .FindPrev })
+            button(mut v, "next", "↓", false, .Do { cmd: .FindNext })
+            button(mut v, "case", "Aa", s.match_case, .Do { cmd: .MatchCase })
+            button(mut v, "word", "Word", s.whole_word, .Do { cmd: .WholeWord })
+            button(mut v, "regex", ".*", s.regex, .Do { cmd: .Regex })
+            if s.bar == .Replace {
+                v.field("second", "Replace with", s.replace, box_of(200.0, st), { move text => Msg.ReplaceTyped { text: text.clone() } })
+                button(mut v, "one", "Replace", false, .Do { cmd: .ReplaceOne })
+                button(mut v, "all", "All", false, .Do { cmd: .ReplaceAll })
+            } else {
+                button(mut v, "more", "Replace", false, .Do { cmd: .Replace })
+            }
+        }
+        if !s.note.is_empty() && (s.bar == .Link || s.bar == .GoTo) { v.text("note", s.note.clone(), label) }
+        v.space()
+        button(mut v, "shut", "✕", false, .Do { cmd: .CloseBar })
+        v.key(.Enter, ui.Mods {}, .Submit)
+        v.key(.Enter, ui.Mods { shift: true }, .Do { cmd: .FindPrev })
+        v.key(.Escape, ui.Mods {}, .Do { cmd: .CloseBar })
+    }
+}
+
+const MARKS_EACH: u64 = 30
+
+fn col_x(col: u64, step: f32) -> f32 { TEXT_PAD + col.to_f32() * step }
+
+struct Mark {
+    x0: f32
+    y0: f32
+    x1: f32
+    y1: f32
+    rgb: u32
+}
+
+fn face_of(s: State, style: u8) -> u8 {
+    if !s.font_ready { return ui.FACE_MONO }
+    ui.FACE_USER + (if style & BOLD != 0 { 1u8 } else { 0 }) + (if style & ITALIC != 0 { 2u8 } else { 0 })
+}
+
+fn advance(s: State, mut v: ui.View<Msg>, forty: str, size: f32, level: u64) -> f32 {
+    let one = v.measure_text(forty.clone(), ui.Font.sized(size * scale_of(level), face_of(s, BOLD))) / 40.0
+    if one > 1.0 { one } else { size * scale_of(level) * 0.55 }
+}
+
+fn code_colour(class: u8) -> u32 {
+    match class {
+        1 => 0xF0525B
+        2 => 0xE9B384
+        3 => 0x8C6E70
+        4 => 0xC99BE0
+        5 => 0xF2A7AE
+        6 => 0xF2D08C
+        _ => TEXT
+    }
+}
+
+fn editor(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let size: f32 = 14.0 * s.zoom.to_f32() / 100.0
+    let font = ui.Font.sized(size, face_of(s, 0))
+    let ten = "0000000000"
+    let measured = v.measure_text("$ten$ten$ten$ten", font) / 40.0
+    let cw: f32 = if measured > 1.0 { measured } else { size * 0.55 }
+    let line_h: f32 = (size * 1.45).to_u64().to_f32()
+    let forty = "$ten$ten$ten$ten"
+    let steps = Metrics {
+        cw,
+        h1: advance(s, mut v, forty, size, 1),
+        h2: advance(s, mut v, forty, size, 2),
+        h3: advance(s, mut v, forty, size, 3),
+        h4: advance(s, mut v, forty, size, 4),
+        h5: advance(s, mut v, forty, size, 5),
+        h6: advance(s, mut v, forty, size, 6),
+    }
+    let used: f32 = TITLE_H + MENU_H + (if s.bar == .None { 0.0 } else { BAR_H }) + (if s.status { STATUS_H } else { 0.0 })
+    let high: f32 = v.vp().h - used
+    let text_high: f32 = high - SCROLL_W
+    let wide: f32 = v.vp().w - SCROLL_W
+    let cols: u64 = if wide > 3.0 * TEXT_PAD { ((wide - 2.0 * TEXT_PAD) / cw).to_u64() } else { 1 }
+
+    let a = s.active
+    let wrap: u64 = if s.wrap { if cols > 8 { cols - 1 } else { 8 } } else { 0 }
+    let lines = s.docs[a].screen(wrap, cols, text_high, line_h, s.syntax)
+    let (from, to) = s.docs[a].selection()
+    let at = s.docs[a].cursor
+    let marks: Vec<Mark> = []
+    bloodynotes.Native.links_clear()
+    let searching = (s.bar == .Find || s.bar == .Replace) && !s.find.is_empty() && {
+        let needle = std.bytes.of_str(s.find)
+        bloodynotes.Native.pattern(needle.view_of(), s.find_flags()) == 1
+    }
+    let top: f32 = TITLE_H + MENU_H + (if s.bar == .None { 0.0 } else { BAR_H })
+    let links = s.menu is .None && !s.settings
+    for i in 0..lines.len() {
+        let row = lines[i].row
+        let begin = row + lines[i].from
+        let end = row + lines[i].to
+        let y = lines[i].y
+        let h = lines[i].h
+        let step: f32 = steps.step(lines[i].level)
+        if s.highlight && at >= begin && (at < end || (lines[i].last && at == end)) && (!lines[i].table || part_of(lines[i].bytes.view_of(), at - row) == lines[i].part) {
+            marks.push(Mark { x0: 0.0, y0: y, x1: wide, y1: y + h, rgb: PILL })
+        }
+        if lines[i].table {
+            let cell: f32 = lines[i].cell_w.to_f32() * step
+            let left: f32 = TEXT_PAD - lines[i].skip.to_f32() * step
+            let edge: f32 = left + lines[i].cells.to_f32() * cell
+            if lines[i].part == 0 { marks.push(Mark { x0: left, y0: y, x1: edge + 1.0, y1: y + 1.0, rgb: GRID_LINE }) }
+            if lines[i].part + 1 == lines[i].parts { marks.push(Mark { x0: left, y0: y + h, x1: edge + 1.0, y1: y + h + 1.0, rgb: GRID_LINE }) }
+            for k in 0..lines[i].cells + 1 {
+                let x: f32 = left + k.to_f32() * cell
+                marks.push(Mark { x0: x, y0: y, x1: x + 1.0, y1: y + h + 1.0, rgb: GRID_LINE })
+            }
+        }
+        if searching {
+            let at_byte: u64 = 0
+            for _ in 0..200u64 {
+                let m = bloodynotes.Native.match_in(lines[i].bytes.view_of(), at_byte)
+                if m == NONE || m >= lines[i].to { break }
+                let len = bloodynotes.Native.found_len()
+                at_byte = m + len
+                if m + len <= lines[i].from { continue }
+                let x0 = col_x(lines[i].col_of(if m > lines[i].from { m } else { lines[i].from }), step)
+                let x1 = col_x(lines[i].col_of(if m + len < lines[i].to { m + len } else { lines[i].to }), step)
+                marks.push(Mark { x0, y0: y + 1.0, x1, y1: y + h - 1.0, rgb: FOUND })
+            }
+        }
+        if lines[i].table && from != to && from < row + lines[i].len && to > row {
+            let cell: f32 = lines[i].cell_w.to_f32() * step
+            let left: f32 = TEXT_PAD - lines[i].skip.to_f32() * step
+            let open: u64 = 1
+            let k: u64 = 0
+            for b in 1..lines[i].bytes.len() + 1 {
+                if b < lines[i].bytes.len() && lines[i].bytes[b] != M_CELL { continue }
+                let lo = row + open
+                let hi = row + b
+                if from <= lo && (to > hi || (to == hi && hi > lo)) {
+                    let x: f32 = left + k.to_f32() * cell
+                    marks.push(Mark { x0: x + 1.0, y0: if lines[i].part == 0 { y + 1.0 } else { y }, x1: x + cell, y1: y + h, rgb: SELECTION })
+                } else if from < hi && to > lo {
+                    let first = open
+                    let seen: u64 = 0
+                    while seen < lines[i].part && first < b {
+                        if lines[i].bytes[first] == M_BREAK { seen += 1 }
+                        first += 1
+                    }
+                    let stop = first
+                    while stop < b && lines[i].bytes[stop] != M_BREAK { stop += 1 }
+                    let p = if from > row + first { from - row } else { first }
+                    let q = if to < row + stop { to - row } else { stop }
+                    let x0 = col_x(lines[i].col_of(p), step)
+                    let x1 = col_x(lines[i].col_of(if q > p { q } else { p }), step)
+                    let y0: f32 = if lines[i].part == 0 { y + 5.0 } else { y }
+                    let y1: f32 = if lines[i].part + 1 == lines[i].parts { y + h - 4.0 } else { y + h }
+                    if seen == lines[i].part && q > p { marks.push(Mark { x0, y0, x1, y1, rgb: SELECTION }) }
+                }
+                open = b + 1
+                k += 1
+            }
+        } else if from != to && from < end + (if lines[i].last { 1 } else { 0 }) && to > begin {
+            let x0 = col_x(lines[i].col_of(if from > begin { from - row } else { lines[i].from }), step)
+            let x1: f32 = col_x(lines[i].col_of(if to < end { to - row } else { lines[i].to }), step) + (if lines[i].last && to > end { cw * 0.6 } else { 0.0 })
+            marks.push(Mark { x0, y0: y, x1, y1: y + h, rgb: SELECTION })
+        }
+        for k in 0..lines[i].runs.len() {
+            let x = col_x(lines[i].runs[k].col, step)
+            let x1: f32 = x + lines[i].runs[k].cols.to_f32() * step
+            if lines[i].runs[k].style & STRIKE != 0 { marks.push(Mark { x0: x, y0: y + h * 0.52, x1, y1: y + h * 0.52 + 1.2, rgb: TEXT }) }
+            if lines[i].runs[k].style & LINK != 0 { marks.push(Mark { x0: x, y0: y + h - 3.0, x1, y1: y + h - 1.8, rgb: ACCENT }) }
+            if links && lines[i].runs[k].style & LINK != 0 && x1 > 0.0 && x < wide {
+                bloodynotes.Native.link((if x > 0.0 { x } else { 0.0 }).to_u64().to_u32(), (top + y).to_u64().to_u32(), x1.to_u64().to_u32(), (top + y + h).to_u64().to_u32())
+            }
+        }
+        if s.spell {
+            let part: Vec<u8> = []
+            for k in lines[i].from..lines[i].to { if k < lines[i].bytes.len() { part.push(if is_mark(lines[i].bytes[k]) { ' ' } else { lines[i].bytes[k] }) } }
+            let wrong = bloodynotes.Native.spell(part.view_of())
+            for w in 0..wrong {
+                let x0 = col_x(lines[i].col_of(lines[i].from + bloodynotes.Native.wrong(w * 2).to_u64()), step)
+                let x1 = col_x(lines[i].col_of(lines[i].from + bloodynotes.Native.wrong(w * 2 + 1).to_u64()), step)
+                marks.push(Mark { x0, y0: y + h - 3.0, x1, y1: y + h - 1.5, rgb: DEEP })
+            }
+        }
+        if s.cursor_on() && at >= begin && (at < end || (lines[i].last && at == end)) && (!lines[i].table || part_of(lines[i].bytes.view_of(), at - row) == lines[i].part) {
+            let x = col_x(lines[i].col_of(at - row), step)
+            let text_h: f32 = line_h * scale_of(lines[i].level)
+            let tall: f32 = if text_h < h { text_h } else { h }
+            let y0: f32 = y + (h - tall) / 2.0
+            marks.push(Mark { x0: x, y0: y0 + 2.0, x1: x + 1.5, y1: y0 + tall - 2.0, rgb: ACCENT })
+        }
+    }
+    let fits = (high / line_h).to_u64()
+    bloodynotes.Native.set_rows(fits)
+    let m = Metrics { line_h, rows: if fits > 1 { fits } else { 1 }, cols, high: text_high, ..steps }
+    let widest: u64 = 0
+    for i in 0..lines.len() { widest = u64_max(widest, lines[i].wide) }
+    let hcol = s.docs[a].hcol
+
+    let back = v.style(ui.Style { bg: .Some(paint(PAGE)) })
+    let thumb_st = v.style(ui.Style { bg: .Some(paint(BORDER)), hover_bg: .Some(paint(ACCENT)), radius: 4.0 })
+    v.stack("area", ui.Box { w: .Fill, h: .Fixed { pt: high }, style: back }) { mut v =>
+        // One canvas holds 128 triangles and drops the rest, so the marks are shared out.
+        for n in 0..(marks.len() + MARKS_EACH - 1) / MARKS_EACH {
+            let some: Vec<Mark> = []
+            for i in n * MARKS_EACH..u64_min((n + 1) * MARKS_EACH, marks.len()) {
+                some.push(Mark { x0: marks[i].x0, y0: marks[i].y0, x1: marks[i].x1, y1: marks[i].y1, rgb: marks[i].rgb })
+            }
+            v.stack_ix(n, ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.canvas("marks", ui.Size { w: wide, h: high }, { mut c, _t =>
+                    for i in 0..some.len() { block(mut c, some[i].x0, some[i].y0, some[i].x1, some[i].y1, paint(some[i].rgb)) }
+                })
+            }
+        }
+        v.col("lines", ui.Box { w: .Fill, h: .Fill, pad: pad(TEXT_PAD, 0.0, 0.0, 0.0) }) { mut v =>
+            for i in 0..lines.len() {
+                if lines[i].y + lines[i].h > text_high { break }
+                let scale = scale_of(lines[i].level)
+                v.stack_ix(i, ui.Box { h: .Fixed { pt: lines[i].h } }) { mut v =>
+                    for k in 0..lines[i].runs.len() {
+                        let style = lines[i].runs[k].style
+                        let colour: u32 = if style & LINK != 0 { ACCENT } else { code_colour(style / 16) }
+                        let st = v.style(ui.Style { color: .Some(paint(colour)), font: ui.Font.sized(size * scale, face_of(s, style)) })
+                        let at: f32 = lines[i].runs[k].col.to_f32() * steps.step(lines[i].level)
+                        v.row_ix(k, ui.Box { w: .Fill, h: .Fill, align: .Center, pad: pad(at, 0.0, 0.0, 0.0) }) { mut v =>
+                            v.text("t", lines[i].runs[k].text.clone(), st)
+                        }
+                    }
+                }
+            }
+        }
+        let len = s.docs[a].len
+        let top = s.docs[a].top
+        let fits = top == 0 && s.docs[a].sub == 0 && (lines.len() == 0 || (lines[lines.len() - 1].row + lines[lines.len() - 1].len >= len && lines[lines.len() - 1].y + lines[lines.len() - 1].h <= text_high))
+        if !fits {
+            let end = if lines.len() == 0 { len } else { lines[lines.len() - 1].row + lines[lines.len() - 1].len }
+            let seen = if end > top { end - top } else { 1 }
+            let span: u64 = if len > seen { len - seen } else { 1 }
+            let share: f32 = (seen.to_f64() / len.to_f64()).to_f32()
+            let run: f32 = high - BAR_INSET
+            let tall: f32 = if run * share < 32.0 { 32.0 } else if share > 0.9 { run * 0.9 } else { run * share }
+            let ended = lines.len() > 0 && end >= len && lines[lines.len() - 1].y + lines[lines.len() - 1].h <= text_high
+            let part: f32 = if ended || top >= span { 1.0 } else { (top.to_f64() / span.to_f64()).to_f32() }
+            let held = s.grip || (top == s.held_top && s.docs[a].sub == 0 && a == s.held_doc)
+            if s.grip { tall = s.grip_tall }
+            if held { part = s.grip_part }
+            let at: f32 = part * (run - tall)
+            v.row("scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.space()
+                v.col("track", ui.Box { w: .Fixed { pt: SCROLL_W }, h: .Fill, pad: pad(4.0, 0.0, 8.0, 0.0) }) { mut v =>
+                    v.col("above", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: at } }) { mut _v => }
+                    v.col("thumb", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: tall }, style: thumb_st }) { mut _v => }
+                    v.col("below", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: run - at - tall } }) { mut _v => }
+                }
+                v.on_input({ move ev =>
+                    match ev.kind {
+                        .Down { button: _, clicks: _ } => ui.Reply.Send(Msg.ScrollGrab { y: ev.y, at, tall, high: run, span })
+                        .Move => ui.Reply.Send(Msg.ScrollDrag { y: ev.y })
+                        .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.Scroll { dy, ctrl: false, sideways: false, m })
+                        .Up { button: _ } => ui.Reply.Send(Msg.ScrollDrop)
+                        .Cancel => ui.Reply.Send(Msg.ScrollDrop)
+                        _ => .Pass
+                    }
+                })
+            }
+        }
+        let longest: u64 = if s.wrap { 0 } else { bloodynotes.Native.longest(s.docs[a].h) }
+        let across: u64 = u64_max(u64_max(widest, longest), hcol + cols)
+        let most: u64 = if s.side_grip { s.side_most } else if across > cols { across + 4 - cols } else { 0 }
+        let track: f32 = wide - 8.0
+        let share: f32 = track * cols.to_f32() / u64_max(across, 1).to_f32()
+        let thumb: f32 = if across <= cols { track } else if share < 32.0 { 32.0 } else if share > track * 0.9 { track * 0.9 } else { share }
+        let part: f32 = if s.side_grip { s.side_part } else if most == 0 { 0.0 } else if hcol >= most { 1.0 } else { hcol.to_f32() / most.to_f32() }
+        let at: f32 = 4.0 + part * (track - thumb)
+        v.col("across", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut v =>
+            v.space()
+            v.row("track", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: SCROLL_W }, pad: pad(0.0, 0.0, 0.0, 0.0) }) { mut v =>
+                // Every part is full height: only what is filled takes the pointer.
+                v.col("before", ui.Box { w: .Fixed { pt: at }, h: .Fixed { pt: SCROLL_W } }) { mut _v => }
+                v.col("hold", ui.Box { w: .Fixed { pt: thumb }, h: .Fixed { pt: SCROLL_W }, pad: pad(0.0, SCROLL_W - 10.0 - BAR_INSET, 0.0, 0.0) }) { mut v =>
+                    v.col("thumb", ui.Box { w: .Fixed { pt: thumb }, h: .Fixed { pt: 10.0 }, style: thumb_st }) { mut _v => }
+                }
+                v.col("after", ui.Box { w: .Fixed { pt: wide - at - thumb }, h: .Fixed { pt: SCROLL_W } }) { mut _v => }
+            }
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Down { button: _, clicks: _ } => ui.Reply.Send(Msg.SideGrab { x: ev.x, at, thumb, room: track - thumb, most })
+                    .Move => ui.Reply.Send(Msg.SideDrag { x: ev.x })
+                    .Up { button: _ } => ui.Reply.Send(Msg.SideDrop)
+                    .Cancel => ui.Reply.Send(Msg.SideDrop)
+                    _ => .Pass
+                }
+            })
+        }
+    }
+    v.on_input({ move ev =>
+        let ctrl = ev.mods.cmd || ev.mods.ctrl
+        let inside = ev.x < ev.rect.w - SCROLL_W
+        match ev.kind {
+            .Down { button, clicks } => {
+                if !inside { .Pass }
+                else { ui.Reply.Send(Msg.Press { x: ev.x, y: ev.y, clicks, ctrl, shift: ev.mods.shift, right: button == .Right, at_x: ev.rect.x + ev.x, at_y: ev.rect.y + ev.y, m }) }
+            }
+            .Move => ui.Reply.Send(Msg.Drag { x: ev.x, y: ev.y, m })
+            .Up { button: _ } => ui.Reply.Send(Msg.Release)
+            .Cancel => ui.Reply.Send(Msg.Release)
+            .Wheel { dx, dy, precise: _ } => {
+                if dx != 0.0 { ui.Reply.Send(Msg.Scroll { dy: dx, ctrl, sideways: true, m }) }
+                else { ui.Reply.Send(Msg.Scroll { dy, ctrl, sideways: ev.mods.shift, m }) }
+            }
+            .Text { text } => if ctrl { .Pass } else { ui.Reply.Send(Msg.Type { text: text.clone(), m }) }
+            .Key { key, repeat: _ } => {
+                if ev.mods.opt { .Pass } else { ui.Reply.Send(Msg.Key { key, ctrl, shift: ev.mods.shift, m }) }
+            }
+            _ => .Pass
+        }
+    })
+}
+
+const PANEL_W: f32 = 440.0
+const SWITCH_H: f32 = 46.0
+
+fn settings_panel(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let list = switches(s)
+    let tall: f32 = 56.0 + list.len().to_f32() * SWITCH_H
+    let w = v.vp().w
+    let h = v.vp().h
+    let x: f32 = if w > PANEL_W { (w - PANEL_W) / 2.0 } else { 0.0 }
+    let y: f32 = if h > tall { (h - tall) / 2.0 } else { 0.0 }
+    let veil = v.style(ui.Style { overlay: true })
+    v.col("settings", ui.Box { w: .Fill, h: .Fill, style: veil, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(paint(FILL)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 10.0, overlay: true })
+        v.col("panel", ui.Box { w: .Fixed { pt: PANEL_W }, h: .Fixed { pt: tall }, style: panel, pad: ui.Insets.all(12.0) }) { mut v =>
+            let head = v.style(ui.Style { color: .Some(paint(TEXT)), font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), overlay: true })
+            v.row("head", ui.Box { h: .Fixed { pt: 32.0 }, align: .Center, pad: pad(8.0, 0.0, 0.0, 0.0) }) { mut v =>
+                v.text("t", "Settings", head)
+                v.space()
+                let st = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 6.0, overlay: true })
+                v.row("close", ui.Box { w: .Fixed { pt: 60.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+                    v.text("t", "Done", head)
+                }
+                v.on_click(.CloseSettings)
+            }
+            for n in 0..list.len() {
+                let row = v.style(ui.Style { hover_bg: .Some(paint(PILL)), radius: 6.0, overlay: true })
+                let title = v.style(ui.Style { color: .Some(paint(TEXT)), font: ui.Font.sized(13.0, ui.FACE_REGULAR), overlay: true })
+                let note = v.style(ui.Style { color: .Some(paint(THIRD)), font: ui.Font.sized(11.0, ui.FACE_REGULAR), overlay: true })
+                let knob = v.style(ui.Style { bg: .Some(paint(TEXT)), radius: 7.0, overlay: true })
+                let lane = v.style(ui.Style { bg: .Some(paint(if list[n].on { ACCENT } else { BORDER })), radius: 9.0, overlay: true })
+                v.row_ix(n, ui.Box { h: .Fixed { pt: SWITCH_H }, align: .Center, gap: 10.0, style: row, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+                    v.col("words", ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                        v.text("t", list[n].title.clone(), title)
+                        v.text("n", list[n].note.clone(), note)
+                    }
+                    v.row("lane", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fixed { pt: 18.0 }, align: .Center, style: lane, pad: pad(if list[n].on { 18.0 } else { 2.0 }, 0.0, 0.0, 0.0) }) { mut v =>
+                        v.col("knob", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: knob }) { mut _v => }
+                        v.on_click(.Toggle { opt: n })
+                    }
+                    v.on_click(.Toggle { opt: n })
+                }
+                v.on_click(.Toggle { opt: n })
+            }
+        }
+        v.key(.Escape, ui.Mods {}, .CloseSettings)
+    }
+    v.on_input({ move ev =>
+        let px = ev.rect.x + ev.x
+        let py = ev.rect.y + ev.y
+        let inside = px >= x && px < x + PANEL_W && py >= y && py < y + tall
+        match ev.kind {
+            .Down { button: _, clicks: _ } => if inside { .Pass } else { ui.Reply.Send(Msg.CloseSettings) }
+            _ => .Pass
+        }
+    })
+}
+
+fn status_bar(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let a = s.active
+    let text = ink(mut v, SECOND, 11.5)
+    let len = s.docs[a].len
+    let size = if len < 1024 { "$len bytes" } else if len < 1048576 { "${len / 1024} KB" } else if len < 1073741824 { "${len / 1048576} MB" } else { "${len / 1073741824}.${len % 1073741824 * 10 / 1073741824} GB" }
+    let kind = match s.docs[a].encoding {
+        1 => "UTF-8 with BOM"
+        2 => "UTF-16 LE"
+        3 => "UTF-16 BE"
+        4 => "ANSI"
+        _ => "UTF-8"
+    }
+    v.row("status", ui.Box { h: .Fixed { pt: STATUS_H }, gap: 24.0, align: .Center, pad: pad(12.0, 0.0, 16.0, 0.0) }) { mut v =>
+        v.text("pos", "Ln ${s.ln}, Col ${s.col}", text)
+        v.text("size", size, text)
+        if s.bar == .None && !s.note.is_empty() { v.text("note", s.note.clone(), text) }
+        v.space()
+        v.text("mode", if s.docs[a].rich { "Formatted" } else { "Plain text" }, text)
+        v.text("zoom", "${s.zoom}%", text)
+        v.text("eol", if s.docs[a].crlf { "Windows (CRLF)" } else { "Unix (LF)" }, text)
+        v.text("enc", kind, text)
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) needs { bloodynotes.Native } {
+    let root = v.style(ui.Style { bg: .Some(paint(WINDOW)), color: .Some(paint(TEXT)) })
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: root }) { mut v =>
+        v.col("main", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            tab_strip(s, mut v)
+            menu_bar(mut v, s)
+            if s.bar != .None { find_bar(s, mut v) }
+            editor(s, mut v)
+            if s.status { status_bar(s, mut v) }
+        }
+        if s.menu is .Some(m) { popup(s, m, mut v) }
+    if s.settings { settings_panel(s, mut v) }
+    }
+}

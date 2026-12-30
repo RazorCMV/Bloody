@@ -1,0 +1,104 @@
+namespace bloodynotes
+
+pub fn run_window(move state: State, timing: bool) -> u8 needs { ui.WindowHost, std.sys.Host, bloodynotes.Native } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let s = move state
+    let opened = false
+    let drawn = false
+    let clean = true
+    defer { if !clean { r.abort_turn() } }
+    let spec = ui.app.WindowSpec {
+        kind: .Standard { initial_size: ui.Size { w: 1100.0, h: 680.0 }, toolbar: .Unified {} }
+    }
+
+    while !r.should_exit() {
+        clean = false
+        r.sh.clear()
+        let a = s.active
+        let title = "${title_of(s.docs[a])} - Bloodynotes"
+        r.sh.window_with(ui.app.MAIN, title, spec)
+        r.sh.on_close(Msg.CloseWindow)
+        r.sh.every("tick", std.time.millis(120), Msg.Tick)
+        if s.dragging { r.sh.every("drag", std.time.millis(30), Msg.AutoScroll) }
+        r.reconcile_windows()
+        if !opened {
+            if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
+            opened = true
+        }
+        bloodynotes.Native.window(r.window_handle(ui.app.MAIN))
+        s.fit_tabs(bloodynotes.Native.width().to_u64())
+        bloodynotes.Native.titlebar(if s.menu is .Some(_) { 0 } else { s.strip().to_u32() })
+        let pump = r.begin_pre_shell()
+        loop {
+            match move pump {
+                .Done => {
+                    if r.is_post_route() { break }
+                    if r.check_quit_after_step() { clean = true; return 0u8 }
+                    let qp = r.maybe_queue_quit()
+                    if !(qp is .Done) {
+                        pump = move qp
+                        continue
+                    }
+                    r.reconcile_wakes()
+                    r.begin_post_route()
+                    pump = r.poll_and_begin_route()
+                }
+                .Draw { slot } => {
+                    let leased = r.take_slot(slot)
+                    if move leased is .Some(lw) {
+                        defer r.restore_slot(slot, move lw)
+                        if s.font != s.font_applied {
+                            s.font_applied = s.font
+                            s.font_ready = register_font(mut lw.sh, s.font)
+                        }
+                        s.fit_tabs(bloodynotes.Native.width().to_u64())
+                        draw(s, mut lw.session.scene.draft)
+                    }
+                    pump = r.after_draw()
+                    if timing && !drawn {
+                        drawn = true
+                        try { std.sys.Stdio.write_out("first frame ${bloodynotes.Native.uptime()} ms after start\n")? } catch { std.sys.IoError { .. } => {} }
+                    }
+                }
+                .On { slot, msg } => {
+                    let sink = r.begin_on_any(slot)
+                    update(mut s, move msg, mut sink)
+                    pump = r.end_on_any(slot, move sink)
+                }
+                .ShellChange { .. } => {
+                    pump = .Done
+                }
+            }
+        }
+        clean = true
+    }
+    0u8
+}
+
+pub fn font_name(n: u64) -> str {
+    match n {
+        1 => "Cascadia Mono"
+        2 => "Courier New"
+        3 => "Lucida Console"
+        _ => "Consolas"
+    }
+}
+
+fn register_font(mut sh: ui.Window, n: u64) -> bool needs { ui.WindowHost, std.sys.Host } {
+    let files = match n {
+        1 => "CascadiaMono.ttf|CascadiaMono.ttf|CascadiaMonoItalic.ttf|CascadiaMonoItalic.ttf"
+        2 => "cour.ttf|courbd.ttf|couri.ttf|courbi.ttf"
+        3 => "lucon.ttf|lucon.ttf|lucon.ttf|lucon.ttf"
+        _ => "consola.ttf|consolab.ttf|consolai.ttf|consolaz.ttf"
+    }
+    let windows = std.sys.Env.var("WINDIR") ?? "C:\\Windows"
+    let face: u8 = ui.FACE_USER
+    let ok = true
+    for file in files.split("|") {
+        let weight: u8 = if face == ui.FACE_USER + 1 || face == ui.FACE_USER + 3 { 3 } else { 0 }
+        if !sh.font(face, "$windows\\Fonts\\$file", weight) { ok = false }
+        face += 1
+    }
+    ok
+}

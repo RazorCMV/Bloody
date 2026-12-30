@@ -1,0 +1,337 @@
+namespace bloodyfiles
+
+pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, bloodyfiles.Win, std.sys.Env } {
+    let r = ui.app.Runner.open<ui.app.Main, Msg>()
+    defer r.close()
+    let s = move state
+    let opened = false
+    let clean = true
+    defer { if !clean { r.abort_turn() } }
+    let spec = ui.app.WindowSpec {
+        kind: .Standard { initial_size: ui.Size { w: 1264.0, h: 720.0 }, toolbar: .Unified {} }
+    }
+
+    while !r.should_exit() {
+        clean = false
+        r.sh.clear()
+        r.sh.window_with(ui.app.MAIN, "Bloodyfiles", spec)
+        r.sh.every("drops", std.time.millis(150), Msg.DropPoll)
+        if s.found_mode != 0 && s.found_busy { r.sh.every("find", std.time.millis(60), Msg.DropPoll) }
+        if !s.anim.is_empty() { r.sh.every("anim", std.time.millis(20), Msg.AnimTick) }
+        if s.grab != .None { r.sh.every("grab", std.time.millis(16), Msg.DragTick) }
+        if s.waiting > 0 || s.owed { r.sh.every("pictures", std.time.millis(30), Msg.DropPoll) }
+        r.reconcile_windows()
+        if !opened {
+            if !r.is_open(ui.app.MAIN) { clean = true; return 2u8 }
+            opened = true
+        }
+        bloodyfiles.Win.titlebar(r.window_handle(ui.app.MAIN), if s.menu is .Some(_) { 0 } else { s.panes[s.active].tabs.len().to_u32() })
+        bloodyfiles.Win.drop_register(r.window_handle(ui.app.MAIN))
+        sync_media(mut s)
+        let pump = r.begin_pre_shell()
+        loop {
+            match move pump {
+                .Done => {
+                    if r.is_post_route() { break }
+                    if r.check_quit_after_step() { clean = true; return 0u8 }
+                    let qp = r.maybe_queue_quit()
+                    if !(qp is .Done) {
+                        pump = move qp
+                        continue
+                    }
+                    r.reconcile_wakes()
+                    r.begin_post_route()
+                    pump = r.poll_and_begin_route()
+                }
+                .Draw { slot } => {
+                    let leased = r.take_slot(slot)
+                    if move leased is .Some(lw) {
+                        defer r.restore_slot(slot, move lw)
+                        load_pictures(mut s, mut lw.sh)
+                        draw(s, mut lw.session.scene.draft)
+                    }
+                    pump = r.after_draw()
+                }
+                .On { slot, msg } => {
+                    let sink = r.begin_on_any(slot)
+                    update(mut s, move msg, mut sink)
+                    pump = r.end_on_any(slot, move sink)
+                }
+                .ShellChange { .. } => {
+                    pump = .Done
+                }
+            }
+        }
+        clean = true
+    }
+    0u8
+}
+
+fn sync_media(mut s: State) needs { bloodyfiles.Win } {
+    let want = ""
+    let video = false
+    let i = s.tab_of(s.active)
+    let at = s.panes[s.active].tabs[i].cursor
+    if (s.preview_on || s.look) && !s.settings_open && at < s.panes[s.active].tabs[i].shown.len() && !s.panes[s.active].tabs[i].dir.is_empty() {
+        let k = s.panes[s.active].tabs[i].shown[at]
+        if !s.panes[s.active].tabs[i].items[k].dir {
+            let kind = kind_of(s.panes[s.active].tabs[i].items[k].name)
+            if kind == .Video || kind == .Audio {
+                want = join_path(s.panes[s.active].tabs[i].dir, s.panes[s.active].tabs[i].items[k].name)
+                video = kind == .Video
+            }
+        }
+    }
+    // Opening a player takes a while, and the window waits for it. Passing over files, or
+    // switching the preview on and off, must not open one each time.
+    if want != s.media && !want.is_empty() {
+        if want != s.media_next {
+            s.media_next = want.clone()
+            s.media_since = std.perf.now_ns()
+        }
+        if std.perf.now_ns() - s.media_since < 300_000_000 {
+            if !s.media.is_empty() {
+                s.media = ""
+                bloodyfiles.Win.media_close()
+            }
+            return
+        }
+    }
+    if want != s.media {
+        s.media = want.clone()
+        s.media_pos = 0
+        s.media_len = 0
+        s.media_playing = false
+        if want.is_empty() {
+            bloodyfiles.Win.media_close()
+        } else {
+            let bytes = std.bytes.of_str(want)
+            bloodyfiles.Win.media_open(bytes.view_of(), s.prefs.autoplay, s.prefs.muted, (s.prefs.volume + 1) * 25)
+        }
+    }
+    if s.media.is_empty() { return }
+    let size = bloodyfiles.Win.client_size()
+    let w = (size & 0xFFFF).to_f32()
+    let wide = s.details_w()
+    let left: f32 = w - 9.0 - wide + 10.0
+    let show = video && s.menu is .None && s.prompt == .None && left > 0.0
+    if s.look {
+        let h = (size >> 16).to_f32()
+        let (x, y, bw, bh) = look_box(w, h)
+        bloodyfiles.Win.media_place(x.to_u32(), y.to_u32(), bw.to_u32(), bh.to_u32(), if video { 1 } else { 0 })
+        return
+    }
+    bloodyfiles.Win.media_place(if left > 0.0 { left.to_u32() } else { 0 }, 144, (wide - 20.0).to_u32(), preview_h(s).to_u32(), if show { 1 } else { 0 })
+}
+
+fn upload(mut sh: ui.Window, words: Vec<u32>, w: u32, h: u32) -> ui.ImageId needs { ui.WindowHost } {
+    let rgba: Vec<u8> = []
+    for word in words {
+        for shift in [0u32, 8, 16, 24] { rgba.push(((word >> shift) & 0xFF).to_u8()) }
+    }
+    sh.upload_image(rgba.view_of(), w.to_u64(), h.to_u64())
+}
+
+fn play_gif(mut s: State, mut sh: ui.Window) needs { ui.WindowHost, bloodyfiles.Win } {
+    let want = ""
+    let i = s.tab_of(s.active)
+    let at = s.panes[s.active].tabs[i].cursor
+    if (s.preview_on || s.look) && !s.settings_open && at < s.panes[s.active].tabs[i].shown.len() {
+        let k = s.panes[s.active].tabs[i].shown[at]
+        let name = s.panes[s.active].tabs[i].items[k].name.clone()
+        if !s.panes[s.active].tabs[i].items[k].dir && extension(name).lower() == "gif" {
+            want = join_path(s.panes[s.active].tabs[i].dir, name)
+        }
+    }
+    if want != s.anim {
+        s.anim = want.clone()
+        s.anim_count = 0
+        s.anim_frame = 0
+        s.anim_shown = std.u64.MAX
+        if !s.anim_image.is_none() { sh.release_image(s.anim_image) }
+        s.anim_image = ui.ImageId.none()
+        let bytes = std.bytes.of_str(want)
+        bloodyfiles.Win.gif_open(bytes.view_of())
+    }
+    if s.anim.is_empty() { return }
+    s.anim_count = bloodyfiles.Win.gif_frames()
+    if s.anim_count < 2 || s.anim_shown == s.anim_frame.to_u64() { return }
+    s.anim_shown = s.anim_frame.to_u64()
+    let w = bloodyfiles.Win.gif_w()
+    let h = bloodyfiles.Win.gif_h()
+    let words: Vec<u32> = []
+    for n in 0..w * h { words.push(bloodyfiles.Win.gif_word(s.anim_frame, n)) }
+    let image = upload(mut sh, words, w, h)
+    let old = s.anim_image
+    s.anim_image = image
+    if !old.is_none() { sh.release_image(old) }
+    let _ = s.sizes.insert("anim", (w.to_u64() << 32) | h.to_u64())
+}
+
+fn load_pictures(mut s: State, mut sh: ui.Window) needs { ui.WindowHost, bloodyfiles.Win } {
+    let glass: u32 = if s.prefs.glass == 1 { 1 + s.prefs.opacity } else { 0 }
+    if glass != s.glass_applied {
+        s.glass_applied = glass
+        let knobs = if glass == 0 { ui.GlassKnobs.off() } else { ui.GlassKnobs.glass(ui.GlassStyle.Regular, 0.0) }
+        let _ = sh.set_glass(knobs)
+        bloodyfiles.Win.glass(glass)
+    }
+
+    if s.icons_theme != s.prefs.theme {
+        s.icons_theme = s.prefs.theme
+        for n in 0..s.uploaded.len() {
+            let key = s.uploaded[n].clone()
+            let image = s.icons.get(key) ?? ui.ImageId.none()
+            if !image.is_none() { sh.release_image(image) }
+            let _ = s.icons.remove(key)
+        }
+        s.uploaded.clear()
+        s.asked = Map.new()
+        s.probed = Map.new()
+    }
+
+    for _ in 0..12u32 {
+        let id = bloodyfiles.Win.pic_next()
+        if id == 0 { break }
+        if s.waiting > 0 { s.waiting -= 1 }
+        let key = s.jobs[id.to_u64() - 1].clone()
+        let w = bloodyfiles.Win.pic_w()
+        let h = bloodyfiles.Win.pic_h()
+        let image = ui.ImageId.none()
+        if w > 0 && h > 0 {
+            let words: Vec<u32> = []
+            for n in 0..w * h { words.push(bloodyfiles.Win.pic_word(n)) }
+            image = upload(mut sh, words, w, h)
+            let _ = s.sizes.insert(key.clone(), (w.to_u64() << 32) | h.to_u64())
+        }
+        let _ = s.icons.insert(key.clone(), image)
+        s.uploaded.push(move key)
+    }
+
+    if s.shell_uploaded != s.shell_gen {
+        s.shell_uploaded = s.shell_gen
+        for old in s.shell_images { sh.release_image(old) }
+        s.shell_images.clear()
+        for i in 0..s.shell.len() {
+            let n = i.to_u32()
+            let w = bloodyfiles.Win.row_w(n)
+            let h = bloodyfiles.Win.row_h(n)
+            if w == 0 || h == 0 { continue }
+            let words: Vec<u32> = []
+            for k in 0..w * h { words.push(bloodyfiles.Win.row_word(n, k)) }
+            let image = upload(mut sh, words, w, h)
+            s.shell_images.push(image)
+            s.shell[i].icon = image
+        }
+    }
+
+    play_gif(mut s, mut sh)
+
+    let want: Vec<(str, str, u32, u32)> = []
+    for p in 0..s.panes.len() {
+        if p == 1 && !s.dual { continue }
+        let i = s.tab_of(p)
+        if s.panes[p].tabs[i].dir.is_empty() { continue }
+        let grid = s.grid()
+        let first = s.first_row(p)
+        let end = first + ((bloodyfiles.Win.client_size() >> 16).to_u64() / (if grid { s.cell_h().to_u64() } else { 28 }) + 1) * s.cols(p)
+        if end > s.panes[p].tabs[i].shown.len() { end = s.panes[p].tabs[i].shown.len() }
+        let cursor = s.panes[p].tabs[i].cursor
+        for row in first..end {
+            let k = s.panes[p].tabs[i].shown[row]
+            let name = s.panes[p].tabs[i].items[k].name.clone()
+            let path = join_path(s.panes[p].tabs[i].dir, name)
+            let dir = s.panes[p].tabs[i].items[k].dir
+            let thumb = thumb_want(s, path, name, dir, s.panes[p].tabs[i].items[k].modified)
+            let (key, mode) = icon_want(path, name, dir)
+            if grid {
+                if !thumb.is_empty() {
+                    if s.prefs.view == 3 { want.push(("x:$thumb", path.clone(), 3, 256)) } else { want.push(("g:$thumb", path.clone(), 3, 96)) }
+                }
+                want.push(("big:$key", path, mode, 48))
+            } else {
+                if !thumb.is_empty() { want.push((move thumb, path.clone(), 3, 48)) }
+                want.push((move key, path, mode, 32))
+            }
+        }
+        if s.look && p == s.active && cursor < s.panes[p].tabs[i].shown.len() {
+            let k = s.panes[p].tabs[i].shown[cursor]
+            let name = s.panes[p].tabs[i].items[k].name.clone()
+            let path = join_path(s.panes[p].tabs[i].dir, name)
+            let dir = s.panes[p].tabs[i].items[k].dir
+            let (key, mode) = icon_want(path, name, dir)
+            want.push(("big:$key", path.clone(), mode, 48))
+            if !dir { want.push(("l:$path|${s.panes[p].tabs[i].items[k].modified}", path, 3, 1024)) }
+        }
+        if s.preview_on && p == s.active && cursor < s.panes[p].tabs[i].shown.len() {
+            let k = s.panes[p].tabs[i].shown[cursor]
+            let name = s.panes[p].tabs[i].items[k].name.clone()
+            let path = join_path(s.panes[p].tabs[i].dir, name)
+            let dir = s.panes[p].tabs[i].items[k].dir
+            let (key, mode) = icon_want(path, name, dir)
+            want.push(("big:$key", path.clone(), mode, 48))
+            if !dir { want.push(("p:$path|${s.panes[p].tabs[i].items[k].modified}", path, 3, 512)) }
+        }
+    }
+
+    // The renderer holds 256 pictures: drop the oldest that are not on screen.
+    if s.uploaded.len() > 190 {
+        let needed: Set<str> = Set.new()
+        for (key, _path, _mode, _px) in want { let _ = needed.insert(key.clone()) }
+        let keep: Vec<str> = []
+        let drop = s.uploaded.len() - 150
+        for n in 0..s.uploaded.len() {
+            let key = s.uploaded[n].clone()
+            if drop > 0 && !needed.contains(key) {
+                drop -= 1
+                let image = s.icons.get(key) ?? ui.ImageId.none()
+                if !image.is_none() { sh.release_image(image) }
+                let _ = s.icons.remove(key)
+                let _ = s.asked.remove(key)
+                let _ = s.probed.remove(key)
+            } else {
+                keep.push(move key)
+            }
+        }
+        s.uploaded = move keep
+    }
+
+    // While the list is being scrolled, rows fly past: asking for each one's picture would
+    // make the scrolling stutter. They are asked for once it rests.
+    // A timer brings us back: without it a still window would never ask.
+    s.owed = false
+    let from = std.perf.now_ns()
+    for (key, path, mode, px) in want {
+        if (mode != 1 && mode != 3) || s.icons.contains_str(key) || s.asked.contains_str(key) || s.probed.contains_str(key) { continue }
+        if std.perf.now_ns() - from > 10_000_000 {
+            s.owed = true
+            break
+        }
+        let _ = s.probed.insert(key.clone(), true)
+        let bytes = std.bytes.of_str(path)
+        if bloodyfiles.Win.pic_now(bytes.view_of(), mode, px) != 1 { continue }
+        let w = bloodyfiles.Win.pic_w()
+        let h = bloodyfiles.Win.pic_h()
+        let words: Vec<u32> = []
+        for n in 0..w * h { words.push(bloodyfiles.Win.pic_word(n)) }
+        let image = upload(mut sh, words, w, h)
+        let _ = s.sizes.insert(key.clone(), (w.to_u64() << 32) | h.to_u64())
+        let _ = s.icons.insert(key.clone(), image)
+        s.uploaded.push(key.clone())
+        s.owed = true
+    }
+    if std.perf.now_ns() - s.scrolled < 140_000_000 {
+        for (key, _path, _mode, _px) in want {
+            if !s.icons.contains_str(key) && !s.asked.contains_str(key) { s.owed = true }
+        }
+        return
+    }
+    for (key, path, mode, px) in want {
+        if s.icons.contains_str(key) || s.asked.contains_str(key) { continue }
+        let _ = s.asked.insert(key.clone(), true)
+        s.jobs.push(key.clone())
+        s.waiting += 1
+        let bytes = std.bytes.of_str(path)
+        bloodyfiles.Win.pic_request(s.jobs.len().to_u32(), bytes.view_of(), mode, px)
+    }
+}

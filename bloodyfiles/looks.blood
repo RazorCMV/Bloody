@@ -1,0 +1,240 @@
+namespace bloodyfiles
+
+pub fn tab_field(t: u64) -> ui.Id { ui.key("root").child("main").child("title").index(t).child("n").child("rename") }
+
+pub fn session_field() -> ui.Id { ui.key("root").child("main").child("body").child("sidebar").child("newsession").child("box").child("name") }
+
+pub fn rename_session_field(n: u64) -> ui.Id { ui.key("root").child("main").child("body").child("sidebar").index(200 + n).child("box").child("name") }
+
+fn sessions_part(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let naming = s.prompt == .SessionName
+    if s.sessions.is_empty() && !naming { return }
+    side_heading(mut v, "sessions", "Sessions")
+    for n in 0..s.sessions.len() {
+        let renaming = s.prompt == .SessionRename && s.session_at == n
+        v.col_ix(200 + n, ui.Box {}) { mut v =>
+            if renaming {
+                name_box(s, mut v)
+            } else {
+                side_item(mut v, "s", .ListChecks, s.sessions[n].name.clone(), false, .Some(.OpenSession { index: n }))
+            }
+        }
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Down { button, clicks: _ } => if button == .Right { ui.Reply.Send(Msg.SessionMenu { index: n, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y }) } else { .Pass }
+                _ => .Pass
+            }
+        })
+        if (s.session_open ?? std.u64.MAX) != n { continue }
+        v.scroll("folders", ui.Box { w: .Fill, h: .Fixed { pt: folders_height(s, v.vp().h, n) } }) { mut v =>
+            for k in 0..s.sessions[n].tabs.len() {
+                session_row(s, mut v, n, k)
+            }
+            let st = v.style(ui.Style { hover_bg: .Some(paint(HOVER)), radius: 6.0 })
+            let text = ink(mut v, THIRD, 12.0)
+            v.row("add", ui.Box { h: .Fixed { pt: 26.0 }, gap: 8.0, align: .Center, style: st, pad: pad(30.0, 0.0, 6.0, 0.0) }) { mut v =>
+                icon(mut v, "i", .Plus, 12.0, THIRD)
+                v.text("t", "Add this tab", text)
+            }
+            v.on_click(.AddToSession { index: n })
+            v.col("under", ui.Box { h: .Fixed { pt: FOLDERS_UNDER } }) { mut _v => }
+        }
+    }
+    if naming {
+        v.col("newsession", ui.Box {}) { mut v => name_box(s, mut v) }
+    }
+}
+
+const FOLDERS_UNDER: f32 = 10.0
+
+fn folders_height(s: State, window: f32, n: u64) -> f32 {
+    let row: f32 = 34.0
+    let heading: f32 = 32.0
+    let above = 88.0 + row + heading + (n + 1).to_f32() * row
+    if s.prefs.show_pinned == 1 { above += heading + s.pinned.len().to_f32() * row }
+    if s.prefs.show_drives == 1 { above += heading + s.drives.len().to_f32() * row }
+    if s.prefs.show_bin == 1 { above += heading + row }
+    let below = (s.sessions.len() - n - 1).to_f32() * row + (if s.prompt == .SessionName { row } else { 0.0 }) + 52.0
+    let need = (s.sessions[n].tabs.len() + 1).to_f32() * 26.0 + FOLDERS_UNDER
+    let room = window - above - below
+    let least: f32 = if need < 62.0 { need } else { 62.0 }
+    if need <= room { need } else if room > least { room } else { least }
+}
+
+fn name_box(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let pill = input_box(mut v, true, 7.0)
+    let bare = bare_field(mut v, 13.0)
+    v.col("box", ui.Box { h: .Fixed { pt: 30.0 }, style: pill, pad: pad(4.0, 1.0, 4.0, 1.0) }) { mut v =>
+        v.field("name", "Session name", s.prompt_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 26.0 }, style: bare }, { move t => Msg.PromptTyped { text: t.clone() } })
+    }
+}
+
+fn session_row(s: State, mut v: ui.View<Msg>, n: u64, k: u64) needs { bloodyfiles.Win } {
+    let given = s.sessions[n].tabs[k].name.clone()
+    let label = if given.is_empty() { tab_title(s.sessions[n].tabs[k].dir) } else { given }
+    let text = ink(mut v, SECOND, 12.0)
+    let close = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0 })
+    let held = s.row_held is .Some(_) && s.session_at == n
+    let lifted = held && (s.row_held ?? 0) == k
+    let row = v.style(ui.Style { bg: .Some(if lifted { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(if lifted { PICKED } else { HOVER })), radius: 6.0 })
+    v.row_ix(k, ui.Box { h: .Fixed { pt: 26.0 }, gap: 8.0, align: .Center, style: row, pad: pad(30.0, 0.0, 6.0, 0.0) }) { mut v =>
+        icon(mut v, "i", .Folder, 12.0, FOLDER)
+        v.row("n", ui.Box { w: .Fill }) { mut v => v.text("t", one_line(mut v, label, 130.0, 12.0), text) }
+        v.row("x", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, align: .Center, style: close, pad: ui.Insets.all(4.0) }) { mut v =>
+            icon(mut v, "i", .X, 12.0, THIRD)
+        }
+    }
+    let count = s.sessions[n].tabs.len()
+    v.on_input({ move ev =>
+        match ev.kind {
+            .Down { button, clicks: _ } => if button != .Left {
+                .Pass
+            } else if ev.x >= ev.rect.w - 28.0 {
+                ui.Reply.Send(Msg.FromSession { index: n, tab: k })
+            } else {
+                ui.Reply.Send(Msg.SessionHold { index: n, tab: k })
+            }
+            .Move => if held {
+                let rows = if ev.y < 0.0 { 0 - ((0.0 - ev.y) / 26.0).to_i64() - 1 } else { (ev.y / 26.0).to_i64() }
+                let to = k.to_i64() + rows
+                let at = if to < 0 { 0 } else if to >= count.to_i64() { count - 1 } else { to.to_u64() }
+                ui.Reply.Send(Msg.SessionOver { index: n, tab: at })
+            } else {
+                .Pass
+            }
+            .Up { button: _ } => if held { ui.Reply.Send(Msg.SessionRelease) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
+fn trail_columns(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    if s.prefs.view != 2 || s.dual { return }
+    let sheet = v.style(ui.Style { bg: .Some(surface(s, CARD)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    let room = trail_room(v.vp().h)
+    for c in 0..s.trail.len() {
+        v.row_ix(300 + c, ui.Box { w: .Fixed { pt: TRAIL_W - 4.0 }, h: .Fill, style: sheet, pad: pad(5.0, 5.0, 2.0, 5.0) }) { mut v =>
+            let count = s.trail[c].names.len()
+            let most = trail_most(count, room)
+            let from = if s.trail[c].top > most { most } else { s.trail[c].top }
+            let to = if from + room < count { from + room } else { count }
+            let inside: f32 = TRAIL_W - 24.0
+            let rev = s.trail_rev * 1000000 + room * 1000 + s.prefs.theme.to_u64() * 10
+            v.col_rev("names$c", rev, ui.Box { w: .Fixed { pt: inside }, h: .Fill }) { mut v =>
+                for n in from..to { trail_row(s, mut v, c, n) }
+            }
+            if count > room { trail_bar(mut v, c, from, most, room, count) }
+        }
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.TrailScroll { column: c, dy })
+                _ => .Pass
+            }
+        })
+        gap_w(mut v, "tg$c", 4.0)
+    }
+}
+
+fn trail_row(s: State, mut v: ui.View<Msg>, c: u64, n: u64) needs { bloodyfiles.Win } {
+    let on = n == s.trail[c].at
+    let folder = s.trail[c].dirs[n]
+    let st = v.style(ui.Style { bg: .Some(if on { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(if on { PICKED } else { HOVER })), radius: 6.0 })
+    let text = ink(mut v, if folder { TEXT } else { SECOND }, 13.0)
+    let name = s.trail[c].names[n].clone()
+    let target = if folder { join_path(s.trail[c].dir, name) } else { s.trail[c].dir.clone() }
+    // Cut by length: measuring every name on every frame made the view drag.
+    let label = if name.len() > 22 { "${name[0..name.floor_char_boundary(21)]}…" } else { name.clone() }
+    v.row_ix(n, ui.Box { h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center, style: st, pad: pad(8.0, 0.0, 6.0, 0.0) }) { mut v =>
+        icon(mut v, "i", if folder { .Folder } else { .File }, 14.0, if folder { FOLDER } else { THIRD })
+        v.text("n", label, text)
+    }
+    v.on_click(.Go { dir: move target })
+}
+
+fn trail_bar(mut v: ui.View<Msg>, c: u64, from: u64, most: u64, room: u64, count: u64) needs { bloodyfiles.Win } {
+    let track = room.to_f32() * 28.0
+    let size = track * room.to_f32() / count.to_f32()
+    let thumb: f32 = if size < 28.0 { 28.0 } else { size }
+    let at: f32 = if most > 0 { (track - thumb) * from.to_f32() / most.to_f32() } else { 0.0 }
+    let bar = v.style(ui.Style { bg: .Some(paint(PICKED)), hover_bg: .Some(paint(THIRD)), radius: 3.0 })
+    v.col("bar", ui.Box { w: .Fixed { pt: 9.0 }, h: .Fixed { pt: track }, pad: pad(2.0, 0.0, 0.0, 0.0) }) { mut v =>
+        v.col("gap", ui.Box { h: .Fixed { pt: at } }) { mut _v => }
+        v.col("thumb", ui.Box { w: .Fill, h: .Fixed { pt: thumb }, style: bar }) { mut _v => }
+    }
+    v.on_drag({ ev =>
+        let run = track - thumb
+        if run <= 0.0 { return .None }
+        .Some(Msg.TrailTo { column: c, at: (ev.y - ev.rect.y - thumb / 2.0) / run })
+    })
+}
+
+pub fn look_box(w: f32, h: f32) -> (f32, f32, f32, f32) {
+    let bw: f32 = if w > 80.0 { w - 48.0 } else { 32.0 }
+    let bh: f32 = if h > 200.0 { h - 176.0 } else { 24.0 }
+    (24.0, 112.0, bw, bh)
+}
+
+fn look_page(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(s.active)
+    let at = s.panes[s.active].tabs[i].cursor
+    let sheet = v.style(ui.Style { bg: .Some(surface(s, CARD)), border: .Some(paint(LINE)), border_w: 1.0, radius: 10.0 })
+    let title = ink(mut v, TEXT, 15.0)
+    let note = ink(mut v, THIRD, 12.0)
+    let mono = v.style(ui.Style { color: .Some(paint(SECOND)), font: ui.Font.sized(12.5, ui.FACE_MONO) })
+    let (_, _, bw, bh) = look_box(v.vp().w, v.vp().h)
+    v.row("look", ui.Box { h: .Fill, pad: pad(8.0, 8.0, 8.0, 8.0) }) { mut v =>
+        v.col("sheet", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: sheet, pad: ui.Insets.all(16.0) }) { mut v =>
+            if at >= s.panes[s.active].tabs[i].shown.len() {
+                v.text("none", "Nothing to show", note)
+                return
+            }
+            let k = s.panes[s.active].tabs[i].shown[at]
+            let dir = s.panes[s.active].tabs[i].items[k].dir
+            let name = s.panes[s.active].tabs[i].items[k].name.clone()
+            let size = s.panes[s.active].tabs[i].items[k].size
+            let modified = s.panes[s.active].tabs[i].items[k].modified
+            let path = join_path(s.panes[s.active].tabs[i].dir, name)
+            let kind: Kind = if dir { .Other } else { kind_of(name) }
+            v.row("head", ui.Box { h: .Fixed { pt: 28.0 }, gap: 12.0, align: .Center }) { mut v =>
+                v.text("name", name.clone(), title)
+                let about = if dir { "Folder" } else { "${type_name(name, false)} · ${format_size(size)}" }
+                v.text("about", about, note)
+                v.space()
+                tool(mut v, "close", .X, false, .Some(.Look))
+            }
+            let text_file = !dir && kind == .Other && !s.preview.is_empty() && s.preview != "Binary file" && s.preview != "Too large to preview" && s.preview != "Cannot read this file"
+            let big = "l:$path|$modified"
+            v.col("body", ui.Box { w: .Fill, h: .Fixed { pt: bh }, align: if text_file { .Start } else { .Center }, justify: if text_file { .Start } else { .Center }, gap: 10.0 }) { mut v =>
+                if text_file {
+                    let lines = (bh / 17.0).to_u64()
+                    let chars = (bw / 7.6).to_u64()
+                    let n: u64 = 0
+                    for raw in s.preview.split("\n") {
+                        let line = raw.clone()
+                        if n >= lines { break }
+                        let flat = line.replace("\t", "    ").replace("\r", "").clone()
+                        let cut: u64 = if flat.len() > chars { flat.floor_char_boundary(chars) } else { flat.len() }
+                        let shown = flat[0..cut].clone()
+                        v.row_ix(n, ui.Box { h: .Fixed { pt: 17.0 } }) { mut v => v.text("l", shown, mono) }
+                        n += 1
+                    }
+                } else if kind == .Video {
+                } else if !s.anim.is_empty() && !s.anim_image.is_none() {
+                    v.image("p", fit(s, "anim", bw, bh), s.anim_image)
+                } else if !dir && have(s, big) {
+                    picture(s, mut v, "p", big, fit(s, big, bw, bh))
+                } else {
+                    let (icon_of, _) = icon_want(path, name, dir)
+                    let large = "big:$icon_of"
+                    if have(s, large) {
+                        picture(s, mut v, "i", large, ui.Size { w: 96.0, h: 96.0 })
+                    } else {
+                        shell_icon(s, mut v, "i", path, name.clone(), dir, modified, 64.0)
+                    }
+                    v.text("when", date_in(modified, s.prefs.date_format, s.prefs.clock), note)
+                }
+            }
+            if kind == .Video || kind == .Audio { media_controls(s, mut v) }
+        }
+    }
+}

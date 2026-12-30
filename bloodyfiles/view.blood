@@ -1,0 +1,1519 @@
+namespace bloodyfiles
+
+const WINDOW: u32 = 0x201B1C
+const CARD: u32 = 0x1A1718
+const LINE: u32 = 0x312C2D
+const BORDER: u32 = 0x3F393A
+const FILL: u32 = 0x2B2627
+const PILL: u32 = 0x2E292A
+const HOVER: u32 = 0x302A2B
+const PICKED: u32 = 0x403537
+const TEXT: u32 = 0xF3F1F1
+const SECOND: u32 = 0xC4BEBF
+const THIRD: u32 = 0x928B8C
+const DIM: u32 = 0x625C5D
+const ACCENT: u32 = 0xE0626B
+const DEEP: u32 = 0xA83139
+const FOLDER: u32 = 0xD98489
+const FOLDER_BACK: u32 = 0xA85A60
+
+const TITLE_H: f32 = 44.0
+const SIDE_W: f32 = 232.0
+const GRIP_W: f32 = 8.0
+const INPUT: u32 = 0x242021
+const INPUT_HOVER: u32 = 0x5A5254
+
+fn paint(rgb: u32) -> ui.Color needs { bloodyfiles.Win } { ui.Color.from_rgb(bloodyfiles.Win.tint(rgb), 1.0) }
+fn clear() -> ui.Color { ui.Color.from_rgb(0, 0.0) }
+
+fn surface(s: State, rgb: u32) -> ui.Color needs { bloodyfiles.Win } {
+    if s.prefs.glass == 0 { return paint(rgb) }
+    let base: f32 = if s.prefs.opacity == 0 { 0.45 } else if s.prefs.opacity == 2 { 0.86 } else { 0.66 }
+    ui.Color.from_rgb(bloodyfiles.Win.tint(rgb), if rgb == CARD { base * 0.7 } else { base })
+}
+
+fn ink(mut v: ui.View<Msg>, rgb: u32, size: f32) -> ui.StyleId needs { bloodyfiles.Win } {
+    v.style(ui.Style { color: .Some(paint(rgb)), font: ui.Font.sized(size, ui.FACE_REGULAR) })
+}
+
+fn fill(mut v: ui.View<Msg>, rgb: u32) -> ui.StyleId needs { bloodyfiles.Win } {
+    v.style(ui.Style { bg: .Some(paint(rgb)), color: .Some(paint(TEXT)) })
+}
+
+fn pad(left: f32, top: f32, right: f32, bottom: f32) -> ui.Insets { ui.Insets { left, top, right, bottom } }
+
+fn icon(mut v: ui.View<Msg>, key: str, id: Ico, size: f32, rgb: u32) needs { bloodyfiles.Win } {
+    let colour = paint(rgb)
+    v.canvas(key, ui.Size { w: size, h: size }, { mut c, _t =>
+        stroke_icon(mut c, id, size / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.25 })
+    })
+}
+
+fn folder_glyph(mut v: ui.View<Msg>, key: str) needs { bloodyfiles.Win } {
+    let front = paint(FOLDER)
+    let back = paint(FOLDER_BACK)
+    v.canvas(key, ui.Size { w: 16.0, h: 16.0 }, { mut c, _t =>
+        block(mut c, 1.0, 2.5, 7.0, 5.5, back)
+        block(mut c, 1.0, 4.0, 15.0, 7.0, back)
+        block(mut c, 1.0, 5.5, 15.0, 13.5, front)
+    })
+}
+
+fn block(mut c: ui.canvas.Ctx, x0: f32, y0: f32, x1: f32, y1: f32, colour: ui.Color) {
+    let a = ui.canvas.Pt.new(x0, y0)
+    let b = ui.canvas.Pt.new(x1, y0)
+    let d = ui.canvas.Pt.new(x1, y1)
+    let e = ui.canvas.Pt.new(x0, y1)
+    c.tri_solid(a, b, d, colour, 0)
+    c.tri_solid(a, d, e, colour, 0)
+}
+
+pub fn icon_want(path: str, name: str, dir: bool) -> (str, u32) {
+    if dir { return ("folder", 2) }
+    let (key, real) = icon_key(path, name)
+    (move key, if real { 1 } else { 0 })
+}
+
+pub fn thumb_want(s: State, path: str, name: str, dir: bool, modified: i64) -> str {
+    if dir || s.prefs.thumbnails == 0 { return "" }
+    let kind = kind_of(name)
+    if kind == .Image || kind == .Video { "t:$path|$modified" } else { "" }
+}
+
+fn have(s: State, key: str) -> bool {
+    !key.is_empty() && s.icons.contains_str(key) && !(s.icons.get(key) ?? ui.ImageId.none()).is_none()
+}
+
+fn fit(s: State, key: str, w: f32, h: f32) -> ui.Size {
+    let packed = if s.sizes.contains_str(key) { s.sizes.get(key) ?? 0 } else { 0 }
+    let pw = (packed >> 32).to_f32()
+    let ph = (packed & 0xFFFFFFFF).to_f32()
+    if pw < 1.0 || ph < 1.0 { return ui.Size { w: if w < h { w } else { h }, h: if w < h { w } else { h } } }
+    let k: f32 = if w / pw < h / ph { w / pw } else { h / ph }
+    ui.Size { w: pw * k, h: ph * k }
+}
+
+fn picture(s: State, mut v: ui.View<Msg>, key: str, cached: str, size: ui.Size) {
+    v.image(key, size, s.icons.get(cached) ?? ui.ImageId.none())
+}
+
+fn shell_icon(s: State, mut v: ui.View<Msg>, key: str, path: str, name: str, dir: bool, modified: i64, size: f32) needs { bloodyfiles.Win } {
+    let thumb = thumb_want(s, path, name, dir, modified)
+    let (kind, _) = icon_want(path, name, dir)
+    if have(s, thumb) {
+        v.col(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center }) { mut v =>
+            picture(s, mut v, "i", thumb, fit(s, thumb, size, size))
+        }
+    } else if have(s, kind) {
+        picture(s, mut v, key, kind, ui.Size { w: size, h: size })
+    } else if dir {
+        folder_glyph(mut v, key)
+    } else {
+        icon(mut v, key, file_icon(name), size, SECOND)
+    }
+}
+
+fn tool(mut v: ui.View<Msg>, key: str, id: Ico, on: bool, move msg: Option<Msg>) needs { bloodyfiles.Win } {
+    let live = msg is .Some
+    let st = v.style(ui.Style {
+        bg: .Some(if on { paint(PICKED) } else { clear() })
+        hover_bg: .Some(if live { paint(PILL) } else { clear() })
+        radius: 6.0
+    })
+    v.row(key, ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, style: st, pad: ui.Insets.all(8.0) }) { mut v =>
+        icon(mut v, "i", id, 16.0, if !live { DIM } else if on { ACCENT } else { SECOND })
+    }
+    if move msg is .Some(m) { v.on_click(move m) }
+}
+
+fn gap_w(mut v: ui.View<Msg>, key: str, w: f32) {
+    v.col(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: 1.0 } }) { mut _v => }
+}
+
+fn rule_h(mut v: ui.View<Msg>, key: str, rgb: u32) needs { bloodyfiles.Win } {
+    let st = fill(mut v, rgb)
+    v.col(key, ui.Box { h: .Fixed { pt: 1.0 }, style: st }) { mut _v => }
+}
+
+fn rule_v(mut v: ui.View<Msg>, key: str, h: f32) needs { bloodyfiles.Win } {
+    let st = fill(mut v, LINE)
+    v.col(key, ui.Box { w: .Fixed { pt: 1.0 }, h: .Fixed { pt: h }, style: st }) { mut _v => }
+}
+
+fn title_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let p = s.active
+    // The same width rule as blood_bf_titlebar in win/bridge.c.
+    let tab_w = tab_width(v.vp().w, s.panes[p].tabs.len())
+    v.row("title", ui.Box { h: .Fixed { pt: TITLE_H }, gap: 6.0, align: .Center, pad: pad(12.0, 0.0, 150.0, 0.0) }) { mut v =>
+        tool(mut v, "side", .PanelLeft, false, .Some(.ToggleSidebar))
+        for t in 0..s.panes[p].tabs.len() {
+            let on = t == s.tab_of(p)
+            let st = v.style(ui.Style {
+                bg: .Some(if on { paint(PILL) } else { clear() })
+                hover_bg: .Some(paint(if on { PILL } else { HOVER }))
+                border: .Some(if on { paint(BORDER) } else { clear() })
+                border_w: 1.0
+                radius: 8.0
+            })
+            v.row_ix(t, ui.Box { w: .Fixed { pt: tab_w }, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: st, pad: pad(12.0, 0.0, 4.0, 0.0) }) { mut v =>
+                icon(mut v, "i", if s.panes[p].tabs[t].pinned { .Pin } else { .Folder }, 15.0, if s.panes[p].tabs[t].pinned { ACCENT } else { FOLDER })
+                let name = ink(mut v, TEXT, 13.0)
+                v.row("n", ui.Box { w: .Fill }) { mut v =>
+                    if s.prompt == .TabName && on {
+                        let bare = bare_field(mut v, 13.0)
+                        v.field("rename", "Tab name", s.prompt_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 24.0 }, style: bare }, { move x => Msg.PromptTyped { text: x.clone() } })
+                    } else {
+                        let given = s.panes[p].tabs[t].name.clone()
+                        v.text("t", if given.is_empty() { tab_title(s.panes[p].tabs[t].dir) } else { given }, name)
+                    }
+                }
+                let close = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0 })
+                if !s.panes[p].tabs[t].pinned {
+                    v.row("x", ui.Box { w: .Fixed { pt: 22.0 }, h: .Fixed { pt: 22.0 }, align: .Center, style: close, pad: ui.Insets.all(4.0) }) { mut v =>
+                        icon(mut v, "i", .X, 14.0, SECOND)
+                    }
+                    v.on_click(.CloseTabAt { tab: t })
+                }
+            }
+            let held = s.tab_held is .Some(_)
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Down { button, clicks: _ } => if button == .Right {
+                        ui.Reply.Send(Msg.TabMenu { tab: t, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y })
+                    } else if button == .Middle {
+                        ui.Reply.Send(Msg.CloseTabAt { tab: t })
+                    } else if button == .Left && ev.x < ev.rect.w - 28.0 {
+                        ui.Reply.Send(Msg.TabDown { tab: t })
+                    } else {
+                        ui.Reply.Pass
+                    }
+                    .Move => if held { ui.Reply.Send(Msg.TabOver { x: ev.rect.x + ev.x }) } else { .Pass }
+                    .Up { button: _ } => if held { ui.Reply.Send(Msg.TabUp) } else { .Pass }
+                    _ => .Pass
+                }
+            })
+        }
+        let plus = v.style(ui.Style { bg: .Some(paint(FILL)), hover_bg: .Some(paint(PILL)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 14.0 })
+        v.row("new", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, style: plus, pad: ui.Insets.all(7.0) }) { mut v =>
+            icon(mut v, "i", .Plus, 14.0, TEXT)
+        }
+        v.on_click(.NewTab)
+    }
+}
+
+fn tab_title(dir: str) -> str {
+    if dir.is_empty() { "This PC" } else { base_name(dir) }
+}
+
+fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let can_back = !s.panes[p].tabs[i].back.is_empty()
+    let can_fwd = !s.panes[p].tabs[i].forward.is_empty()
+    let can_up = !s.panes[p].tabs[i].dir.is_empty()
+    v.row("nav", ui.Box { h: .Fixed { pt: 44.0 }, gap: 4.0, align: .Center, pad: pad(8.0, 0.0, 12.0, 0.0) }) { mut v =>
+        tool(mut v, "back", .ArrowLeft, false, if can_back { .Some(.Back) } else { .None })
+        tool(mut v, "fwd", .ArrowRight, false, if can_fwd { .Some(.Forward) } else { .None })
+        tool(mut v, "up", .ArrowUp, false, if can_up { .Some(.Up) } else { .None })
+        tool(mut v, "refresh", .RotateCw, false, .Some(.Refresh))
+        gap_w(mut v, "g", 4.0)
+        let pill = input_box(mut v, s.editing_path, 10.0)
+        v.row("address", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, style: pill, pad: pad(10.0, 0.0, 6.0, 0.0) }) { mut v =>
+            if s.editing_path {
+                let bare = bare_field(mut v, 13.0)
+                v.text_field("path", "Type a folder or file path", s.path_box, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 30.0 }, style: bare }, { move change => Msg.PathEdited { change: move change } })
+                path_drag(s, mut v)
+            } else {
+                crumbs(s.panes[p].tabs[i].dir, mut v)
+                v.row("blank", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 } }) { mut _v => }
+                v.on_click(.EditPath)
+            }
+            rule_v(mut v, "sep", 18.0)
+            tool(mut v, "term", .SquareTerminal, false, if can_up { .Some(.Pick { act: .Terminal }) } else { .None })
+            tool(mut v, "search", .Search, s.filtering, .Some(.ShowFilter))
+        }
+        tool(mut v, "checks", .ListChecks, false, .Some(.MarkAll))
+    }
+}
+
+fn path_drag(s: State, mut v: ui.View<Msg>) {
+    let font = ui.Font.sized(13.0, ui.FACE_REGULAR)
+    let text = s.path_box.value.clone()
+    let ends: Vec<f32> = []
+    let at: Vec<u64> = []
+    for n in 1..=text.len() {
+        if text.floor_char_boundary(n) != n { continue }
+        ends.push(v.measure_text(text[0..n].clone(), font))
+        at.push(n)
+    }
+    let held = s.path_anchor is .Some(_)
+    v.on_input({ move ev =>
+        let x = ev.x - 8.0
+        let near: u64 = 0
+        let before: f32 = 0.0
+        for n in 0..ends.len() {
+            if x > (before + ends[n]) / 2.0 { near = at[n] }
+            before = ends[n]
+        }
+        match ev.kind {
+            .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.PathPress { at: near }) } else { .Pass }
+            .Move => if held { ui.Reply.Send(Msg.PathDrag { at: near }) } else { .Pass }
+            .Up { button: _ } => if held { ui.Reply.Send(Msg.PathRelease) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
+fn crumb(mut v: ui.View<Msg>, ix: u64, label: str, strong: bool, move dir: str) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { hover_bg: .Some(paint(PILL)), radius: 6.0 })
+    let text = v.style(ui.Style { color: .Some(paint(if strong { TEXT } else { SECOND })), font: ui.Font.sized(13.0, if strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }) })
+    v.row_ix(ix, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        v.text("t", label, text)
+    }
+    v.on_click(.Go { dir: move dir })
+}
+
+fn crumbs(dir: str, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    v.row("crumbs", ui.Box { w: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+        v.row("home", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, pad: ui.Insets.all(6.0) }) { mut v =>
+            icon(mut v, "i", .House, 15.0, SECOND)
+        }
+        v.on_click(.Go { dir: "" })
+        let parts: Vec<str> = []
+        for part in dir.split("\\") {
+            if !part.is_empty() { parts.push(part.clone()) }
+        }
+        let so_far = ""
+        for n in 0..parts.len() {
+            so_far = if n == 0 { "${parts[0]}\\" } else { join_path(so_far, parts[n]) }
+            let hidden = parts.len() > 6 && n >= 1 && n < parts.len() - 4
+            if hidden && n > 1 { continue }
+            icon(mut v, "c$n", .ChevronRight, 12.0, THIRD)
+            let label = if hidden { "..." } else { parts[n].clone() }
+            crumb(mut v, n, label, n + 1 == parts.len(), so_far.clone())
+        }
+        icon(mut v, "end", .ChevronRight, 12.0, THIRD)
+    }
+}
+
+fn side_item(mut v: ui.View<Msg>, key: str, id: Ico, label: str, on: bool, move msg: Option<Msg>) needs { bloodyfiles.Win } {
+    let live = msg is .Some
+    let st = v.style(ui.Style {
+        bg: .Some(if on { paint(PICKED) } else { clear() })
+        hover_bg: .Some(if on { paint(PICKED) } else if live { paint(HOVER) } else { clear() })
+        border: .Some(if on { paint(BORDER) } else { clear() })
+        border_w: 1.0
+        radius: 6.0
+    })
+    v.row(key, ui.Box { h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        icon(mut v, "i", id, 16.0, if !live { DIM } else if on { ACCENT } else { SECOND })
+        let text = ink(mut v, if live { TEXT } else { DIM }, 13.0)
+        v.text("t", tr(label), text)
+    }
+    if move msg is .Some(m) { v.on_click(move m) }
+}
+
+fn side_heading(mut v: ui.View<Msg>, key: str, title: str) needs { bloodyfiles.Win } {
+    let st = ink(mut v, THIRD, 11.0)
+    v.row(key, ui.Box { h: .Fixed { pt: 30.0 }, align: .End, pad: pad(8.0, 0.0, 0.0, 6.0) }) { mut v =>
+        v.text("t", tr(title), st)
+    }
+}
+
+fn sidebar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(s.active)
+    let here = s.panes[s.active].tabs[i].dir.clone()
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDE_W }, h: .Fill, gap: 2.0, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+        side_item(mut v, "home", .House, "Home", here == s.home, .Some(.Go { dir: s.home.clone() }))
+        if s.prefs.show_pinned == 1 { side_heading(mut v, "pinned", "Pinned") }
+        for n in 0..(if s.prefs.show_pinned == 1 { s.pinned.len() } else { 0 }) {
+            let dir = s.pinned[n].dir.clone()
+            let on = here == dir
+            v.col_ix(n, ui.Box {}) { mut v =>
+                side_item(mut v, "p", s.pinned[n].icon, s.pinned[n].name.clone(), on, .Some(.Go { dir: dir.clone() }))
+            }
+            if s.pinned[n].added {
+                v.on_input({ move ev =>
+                    match ev.kind {
+                        .Down { button, clicks: _ } => if button == .Right { ui.Reply.Send(Msg.Unpin { index: n }) } else { .Pass }
+                        _ => .Pass
+                    }
+                })
+            }
+        }
+        if s.prefs.show_drives == 1 { side_heading(mut v, "drives", "Drives") }
+        for n in 0..(if s.prefs.show_drives == 1 { s.drives.len() } else { 0 }) {
+            let dir = s.drives[n].clone()
+            v.col_ix(100 + n, ui.Box {}) { mut v =>
+                side_item(mut v, "d", .HardDrive, "Local Disk (${dir[0..2]})", here == dir, .Some(.Go { dir: dir.clone() }))
+            }
+        }
+        if s.prefs.show_bin == 1 {
+            side_heading(mut v, "other", "System")
+            side_item(mut v, "bin", .Trash, "Recycle Bin", false, .Some(.OpenBin))
+        }
+        side_item(mut v, "shelf", .Pin, "${tr("Shelf")} (${s.shelf.len()})", s.found_mode == 4, .Some(.FoundShow { mode: 4, tag: 0 }))
+        tag_dots(s, mut v)
+        sessions_part(s, mut v)
+        v.space()
+        rule_h(mut v, "rule", LINE)
+        v.col("air", ui.Box { h: .Fixed { pt: 4.0 } }) { mut _v => }
+        side_item(mut v, "settings", .Settings, "Settings", false, .Some(.OpenSettings))
+    }
+}
+
+fn bare_field(mut v: ui.View<Msg>, size: f32) -> ui.StyleId needs { bloodyfiles.Win } {
+    v.style(ui.Style {
+        bg: .Some(clear())
+        hover_bg: .Some(clear())
+        pressed_bg: .Some(clear())
+        border: .Some(clear())
+        hover_border: .Some(clear())
+        pressed_border: .Some(clear())
+        color: .Some(paint(TEXT))
+        caret_ink: .Some(paint(ACCENT))
+        font: ui.Font.sized(size, ui.FACE_REGULAR)
+    })
+}
+
+fn input_box(mut v: ui.View<Msg>, active: bool, radius: f32) -> ui.StyleId needs { bloodyfiles.Win } {
+    v.style(ui.Style {
+        bg: .Some(paint(INPUT))
+        border: .Some(paint(if active { ACCENT } else { BORDER }))
+        hover_border: .Some(paint(if active { ACCENT } else { INPUT_HOVER }))
+        border_w: 1.0
+        radius
+    })
+}
+
+fn command_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(s.active)
+    let folder = !s.panes[s.active].tabs[i].dir.is_empty()
+    let picked = folder && s.panes[s.active].tabs[i].cursor < s.panes[s.active].tabs[i].shown.len()
+    let can_paste = folder && (!s.clipboard.is_empty() || bloodyfiles.Win.clip_has() == 1)
+    let left: f32 = if s.sidebar_on { 232.0 } else { 8.0 }
+    v.row("commands", ui.Box { h: .Fixed { pt: 44.0 }, gap: 4.0, align: .Center, pad: pad(8.0, 0.0, 10.0, 0.0) }) { mut v =>
+        let st = v.style(ui.Style { hover_bg: .Some(paint(PILL)), radius: 6.0 })
+        let text = ink(mut v, if folder { TEXT } else { DIM }, 13.0)
+        v.row("newbtn", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: 6.0, align: .Center, style: st, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+            icon(mut v, "i", .CirclePlus, 16.0, if folder { TEXT } else { DIM })
+            v.text("t", "New", text)
+            icon(mut v, "d", .ChevronDown, 12.0, SECOND)
+        }
+        v.on_click(.OpenMenu { kind: .New, x: left + 8.0, y: 132.0 })
+        gap_w(mut v, "g1", 6.0)
+        rule_v(mut v, "s1", 20.0)
+        gap_w(mut v, "g2", 6.0)
+        let compact = s.filtering && v.vp().w < 1150.0
+        if !compact {
+            tool(mut v, "cut", .Scissors, false, if picked { .Some(.Cut) } else { .None })
+            tool(mut v, "copy", .Copy, false, if picked { .Some(.Copy) } else { .None })
+            tool(mut v, "paste", .ClipboardPaste, false, if can_paste { .Some(.Paste) } else { .None })
+            tool(mut v, "rename", .TextCursorInput, false, if picked { .Some(.StartRename) } else { .None })
+            tool(mut v, "share", .Share2, false, if picked { .Some(.ShareSelected) } else { .None })
+            tool(mut v, "delete", .Trash, false, if picked { .Some(.Delete) } else { .None })
+            tool(mut v, "wrench", .Wrench, false, if picked { .Some(.ShowProperties) } else { .None })
+        }
+        tool(mut v, "more", .Ellipsis, false, if folder { .Some(.OpenMenu { kind: .Folder, x: left + (if compact { 130.0 } else { 380.0 }), y: 132.0 }) } else { .None })
+        v.space()
+        if s.filtering {
+            let deep = v.style(ui.Style { bg: .Some(if s.deep { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(PILL)), border: .Some(paint(if s.deep { ACCENT } else { BORDER })), border_w: 1.0, radius: 9.0 })
+            let deep_ink = ink(mut v, if s.deep { TEXT } else { SECOND }, 12.0)
+            v.row("deep", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center, style: deep, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+                v.text("t", "Subfolders", deep_ink)
+            }
+            v.on_click(.ToggleDeep)
+            let filter = s.panes[s.active].tabs[i].filter.clone()
+            let around = input_box(mut v, true, 9.0)
+            let bare = bare_field(mut v, 13.0)
+            v.row("filterbox", ui.Box { w: .Fixed { pt: if v.vp().w < 1000.0 { 190.0 } else { 220.0 } }, h: .Fixed { pt: 32.0 }, gap: 4.0, align: .Center, style: around, pad: pad(9.0, 1.0, 4.0, 1.0) }) { mut v =>
+                icon(mut v, "glass", .Search, 14.0, THIRD)
+                v.field("filter", if s.deep { "Search all below" } else { "Filter this folder" }, filter, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 28.0 }, style: bare }, { move text => Msg.FilterTyped { text: text.clone() } })
+            }
+        }
+        tool(mut v, "filterbtn", .ListFilter, s.filtering, .Some(.ShowFilter))
+        tool(mut v, "sort", .ArrowUpDown, false, .Some(.OpenMenu { kind: .Sort, x: 10000.0, y: 132.0 }))
+        tool(mut v, "view", .LayoutGrid, s.dual, .Some(.OpenMenu { kind: .View, x: 10000.0, y: 132.0 }))
+        gap_w(mut v, "g3", 8.0)
+        tool(mut v, "details", .PanelRight, s.preview_on, .Some(.TogglePreview))
+    }
+}
+
+fn head_cell(mut v: ui.View<Msg>, key: str, title: str, spec: SortSpec, by: SortKey, w: ui.Sizing, right: bool, pane: u64) needs { bloodyfiles.Win } {
+    let (place, down) = spec.place(by)
+    let on = place != 0
+    let st = v.style(ui.Style { hover_bg: .Some(paint(HOVER)), radius: 4.0 })
+    let text = ink(mut v, if on { TEXT } else { SECOND }, 12.0)
+    let edge = v.style(ui.Style { bg: .Some(paint(LINE)), hover_bg: .Some(paint(ACCENT)) })
+    let grip = v.style(ui.Style { bg: .Some(clear()) })
+    v.row(key, ui.Box { w, h: .Fixed { pt: 26.0 }, align: .Center }) { mut v =>
+        if by != .Name {
+            v.row("grip", ui.Box { w: .Fixed { pt: GRIP_W }, h: .Fixed { pt: 20.0 }, style: grip }) { mut v =>
+                v.col("line", ui.Box { w: .Fixed { pt: 2.0 }, h: .Fill, style: edge }) { mut _v => }
+            }
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.GrabWidth { key: by, x: ev.rect.x + ev.x }) } else { .Pass }
+                    _ => .Pass
+                }
+            })
+        }
+        v.row("label", ui.Box { w: .Fill, h: .Fill, gap: 4.0, align: .Center, style: st }) { mut v =>
+            if right { v.space() }
+            v.text("t", tr(title), text)
+            if on { icon(mut v, "a", if down { Ico.ChevronDown } else { Ico.ChevronUp }, 11.0, SECOND) }
+            if on && spec.more != 0 {
+                let small = ink(mut v, THIRD, 10.0)
+                v.text("o", "$place", small)
+            }
+        }
+        v.on_input({ move ev =>
+            match ev.kind {
+                .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.GrabHead { pane, key: by, x: ev.rect.x + ev.x }) } else { .Pass }
+                _ => .Pass
+            }
+        })
+    }
+}
+
+fn column_title(key: SortKey) -> str {
+    match key {
+        .Modified => "Date modified"
+        .Type => "Type"
+        .Size => "Size"
+        .Name => "Name"
+    }
+}
+
+fn column_id(key: SortKey) -> str {
+    match key {
+        .Modified => "modified"
+        .Type => "type"
+        .Size => "size"
+        .Name => "name"
+    }
+}
+
+fn header(s: State, p: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let cols = s.columns(s.pane_w(p, v.vp().w))
+    let spec = s.panes[p].tabs[s.tab_of(p)].spec
+    let back = v.style(ui.Style { bg: .Some(clear()) })
+    v.row("header", ui.Box { h: .Fixed { pt: 29.0 }, align: .Center, pad: pad(18.0, 0.0, 60.0, 0.0), style: back }) { mut v =>
+        head_cell(mut v, "name", "Name", spec, .Name, .Fill, false, p)
+        for c in cols { head_cell(mut v, column_id(c.key), tr(column_title(c.key)), spec, c.key, .Fixed { pt: c.width }, c.key == .Size, p) }
+    }
+    v.on_input({ move ev =>
+        match ev.kind {
+            .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.Focus { pane: p }) } else { .Pass }
+            _ => .Pass
+        }
+    })
+}
+
+fn file_icon(name: str) -> Ico {
+    let e = extension(name).lower()
+    match e {
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" => .Image
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" => .Music
+        "mp4" | "mkv" | "mov" | "avi" | "webm" => .Video
+        "txt" | "md" | "log" | "pdf" | "doc" | "docx" | "json" | "toml" => .FileText
+        _ => .File
+    }
+}
+
+fn file_row(s: State, p: u64, row: u64, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let cols = s.columns(s.pane_w(p, v.vp().w))
+    let k = s.panes[p].tabs[i].shown[row]
+    let at_cursor = s.panes[p].tabs[i].cursor == row && s.active == p
+    let marked = s.panes[p].tabs[i].items[k].marked
+    let dir = s.panes[p].tabs[i].items[k].dir
+    let dim = s.panes[p].tabs[i].items[k].hidden
+    let on = marked || (at_cursor && !s.panes[p].tabs[i].picking)
+    let striped = s.prefs.stripes == 1 && row % 2 == 1
+    let row_style = v.style(ui.Style {
+        bg: .Some(if on { paint(PICKED) } else if striped { ui.Color.from_rgb(bloodyfiles.Win.tint(PILL), 0.35) } else { clear() })
+        hover_bg: .Some(paint(if on { PICKED } else { HOVER }))
+        border: .Some(if at_cursor { ui.Color.from_rgb(bloodyfiles.Win.tint(ACCENT), 0.45) } else if marked { paint(BORDER) } else if s.prefs.row_lines == 1 { ui.Color.from_rgb(bloodyfiles.Win.tint(BORDER), 0.55) } else { clear() })
+        border_w: 1.0
+        radius: 6.0
+    })
+    if s.panes[p].tabs[i].items[k].head {
+        let head = ink(mut v, ACCENT, 12.0)
+        let name = s.panes[p].tabs[i].items[k].name.clone()
+        v.row_ix(row, ui.Box { h: .Fixed { pt: s.row_h() }, align: .End, pad: pad(10.0, 0.0, 10.0, 6.0), gap: 10.0 }) { mut v =>
+            v.text("g", name, head)
+        }
+        return
+    }
+    v.row_ix(row, ui.Box { h: .Fixed { pt: s.row_h() }, align: .Center, style: row_style, pad: pad(10.0, 0.0, 42.0, 0.0) }) { mut v =>
+        v.row("name", ui.Box { w: .Fill, gap: 8.0, align: .Center }) { mut v =>
+            if s.panes[p].tabs[i].dir.is_empty() {
+                icon(mut v, "i", .HardDrive, 16.0, SECOND)
+            } else {
+                shell_icon(s, mut v, "i", join_path(s.panes[p].tabs[i].dir, s.panes[p].tabs[i].items[k].name), s.panes[p].tabs[i].items[k].name.clone(), dir, s.panes[p].tabs[i].items[k].modified, if s.prefs.density == 2 { 24.0 } else { 16.0 })
+            }
+            let name_ink = ink(mut v, if dim { THIRD } else { TEXT }, s.text_size())
+            let renaming = at_cursor && s.prompt == .Rename
+            let taken: f32 = if s.prefs.density == 2 { 122.0 } else { 114.0 }
+            for c in s.columns(s.pane_w(p, v.vp().w)) { taken += c.width }
+            let tag = if s.tags.is_empty() { 0 } else { s.tag_of(join_path(s.panes[p].tabs[i].dir, s.panes[p].tabs[i].items[k].name)) }
+            if tag != 0 {
+                let dot = v.style(ui.Style { bg: .Some(tag_paint(tag)), radius: 5.0 })
+                v.col("tag", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: 10.0 }, style: dot }) { mut _v => }
+                taken += 18.0
+            }
+            let named = if renaming { "" } else { shown_name(s.panes[p].tabs[i].items[k].name, dir, s.prefs.extensions == 1) }
+            let shown = one_line(mut v, named, s.pane_w(p, v.vp().w) - taken, s.text_size())
+            v.text("t", shown, name_ink)
+        }
+        let muted = ink(mut v, SECOND, s.text_size())
+        for c in cols {
+            v.row(column_id(c.key), ui.Box { w: .Fixed { pt: c.width }, pad: pad(GRIP_W, 0.0, 0.0, 0.0) }) { mut v =>
+                if c.key == .Modified {
+                    let date = date_in(s.panes[p].tabs[i].items[k].modified, s.prefs.date_format, s.prefs.clock)
+                    if v.measure_text(date.clone(), ui.Font.sized(s.text_size(), ui.FACE_REGULAR)) + 14.0 > c.width - GRIP_W {
+                        let cut = one_line(mut v, date, c.width - GRIP_W - 2.0, s.text_size())
+                        v.text("t", cut, muted)
+                    } else {
+                        date_text(mut v, date, s.text_size(), muted)
+                    }
+                } else if c.key == .Type {
+                    let kind = one_line(mut v, type_name(s.panes[p].tabs[i].items[k].name, dir), c.width - GRIP_W - 2.0, s.text_size())
+                    v.text("t", kind, muted)
+                } else {
+                    v.space()
+                    let size = if dir { s.folder_size(p, s.panes[p].tabs[i].items[k].name) } else { format_size(s.panes[p].tabs[i].items[k].size) }
+                    let fitted = one_line(mut v, size, c.width - GRIP_W - 2.0, s.text_size())
+                    v.text("t", fitted, muted)
+                }
+            }
+        }
+    }
+    let held = s.press is .Some(_)
+    v.on_input({ move ev =>
+        match ev.kind {
+            .Down { button, clicks } => {
+                if button == .Left {
+                    ui.Reply.Send(Msg.Down { pane: p, row, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y, count: clicks, ctrl: ev.mods.cmd, shift: ev.mods.shift })
+                } else if button == .Right {
+                    ui.Reply.Send(Msg.RowMenu { pane: p, row, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y })
+                } else {
+                    ui.Reply.Pass
+                }
+            }
+            .Move => if held { ui.Reply.Send(Msg.Moved { x: ev.rect.x + ev.x, y: ev.rect.y + ev.y }) } else { .Pass }
+            .Up { button: _ } => if held { ui.Reply.Send(Msg.Release) } else { .Pass }
+            .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.Wheel { pane: p, dy, page })
+            _ => .Pass
+        }
+    })
+}
+
+fn pane_view(s: State, p: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let page = page_of(s, p, mut v)
+    let wide: ui.Sizing = if s.dual && p == 0 { .Fixed { pt: s.pane_w(0, v.vp().w) } } else { .Fill }
+    v.col_ix(p, ui.Box { w: wide, h: .Fill }) { mut v =>
+        if s.dual { rule_h(mut v, "active", if s.active == p { ACCENT } else { LINE }) }
+        if !s.grid() {
+            header(s, p, mut v)
+            rule_h(mut v, "rule", LINE)
+        }
+        v.row("list", ui.Box { h: .Fill }) { mut v =>
+            v.col("rows", ui.Box { w: .Fill, h: .Fill, pad: pad(8.0, 2.0, 8.0, 0.0) }) { mut v =>
+                let first = s.first_row(p)
+                let end = first + page
+                if end > s.panes[p].tabs[i].shown.len() { end = s.panes[p].tabs[i].shown.len() }
+                if !s.panes[p].tabs[i].shown.is_empty() {
+                    if s.grid() {
+                        grid_lines(s, p, first, end, page, mut v)
+                    } else {
+                        for row in first..end { file_row(s, p, row, page, mut v) }
+                    }
+                } else {
+                    let muted = ink(mut v, THIRD, 13.0)
+                    v.row("empty", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                        v.text("t", if s.panes[p].tabs[i].search == 0 { "This folder is empty" } else if s.searching { "Searching..." } else { "No matches" }, muted)
+                    }
+                }
+            }
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.Wheel { pane: p, dy, page })
+                    .Down { button, clicks: _ } => if button == .Right {
+                        ui.Reply.Send(Msg.FolderMenu { pane: p, x: ev.rect.x + ev.x, y: ev.rect.y + ev.y })
+                    } else {
+                        ui.Reply.Send(Msg.Focus { pane: p })
+                    }
+                    _ => .Pass
+                }
+            })
+            scrollbar(s, p, page, mut v)
+        }
+    }
+}
+
+fn scrollbar(s: State, p: u64, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(p)
+    let len = s.panes[p].tabs[i].shown.len()
+    let across = s.cols(p)
+    let track = (page / across).to_f32() * s.item_h()
+    let part = if len > page { page.to_f32() / len.to_f32() } else { 1.0 }
+    let thumb: f32 = if track * part < 28.0 { 28.0 } else { track * part }
+    let most = s.last_top(p, page)
+    let top = s.first_row(p)
+    let far = s.scroll_most(p, page)
+    let at: f32 = if s.grid() {
+        if far > 0.0 { (track - thumb) * (if s.scroll_px(p) > far { far } else { s.scroll_px(p) }) / far } else { 0.0 }
+    } else if most > 0 { (track - thumb) * (if top > most { most } else { top }).to_f32() / most.to_f32() } else { 0.0 }
+    let bar = v.style(ui.Style { bg: .Some(if len > page { paint(PICKED) } else { clear() }), hover_bg: .Some(if len > page { paint(THIRD) } else { clear() }), radius: 4.0 })
+    v.col("bar", ui.Box { w: .Fixed { pt: 10.0 }, h: .Fixed { pt: track }, pad: pad(1.0, 2.0, 2.0, 0.0) }) { mut v =>
+        v.col("gap", ui.Box { h: .Fixed { pt: at } }) { mut _v => }
+        v.col("thumb", ui.Box { w: .Fill, h: .Fixed { pt: if len > page { thumb } else { 1.0 } }, style: bar }) { mut _v => }
+    }
+    if len > page {
+        v.on_drag({ ev =>
+            let room = track - thumb
+            if room <= 0.0 { return .None }
+            .Some(Msg.ScrollTo { pane: p, at: (ev.y - ev.rect.y - thumb / 2.0) / room, page })
+        })
+    }
+}
+
+fn detail_line(mut v: ui.View<Msg>, key: str, label: str, value: str) needs { bloodyfiles.Win } {
+    let dim = ink(mut v, THIRD, 12.0)
+    let text = ink(mut v, TEXT, 12.0)
+    v.row(key, ui.Box { h: .Fixed { pt: 20.0 }, gap: 8.0, align: .Center }) { mut v =>
+        v.row("l", ui.Box { w: .Fixed { pt: 72.0 } }) { mut v => v.text("t", label, dim) }
+        v.text("v", value, text)
+    }
+}
+
+pub fn preview_h(s: State) -> f32 { s.details_w() * 0.82 }
+
+fn media_controls(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { hover_bg: .Some(paint(PILL)), radius: 6.0 })
+    let muted = ink(mut v, SECOND, 11.0)
+    let width: f32 = s.details_w() - 20.0 - 32.0 - 100.0
+    let part: f32 = if s.media_len > 0 { s.media_pos.to_f32() / s.media_len.to_f32() } else { 0.0 }
+    let track = v.style(ui.Style { bg: .Some(paint(PILL)), radius: 3.0 })
+    let done = v.style(ui.Style { bg: .Some(paint(ACCENT)), radius: 3.0 })
+    v.row("media", ui.Box { h: .Fixed { pt: 30.0 }, gap: 6.0, align: .Center }) { mut v =>
+        v.row("play", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .Center, style: st }) { mut v =>
+            play_glyph(mut v, "g", s.media_playing)
+        }
+        v.on_click(.MediaToggle)
+        v.row("at", ui.Box { w: .Fixed { pt: 36.0 } }) { mut v => v.text("t", clock(s.media_pos), muted) }
+        v.col("seek", ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 20.0 }, justify: .Center }) { mut v =>
+            v.row("track", ui.Box { h: .Fixed { pt: 6.0 }, style: track }) { mut v =>
+                v.col("done", ui.Box { w: .Fixed { pt: width * part }, h: .Fixed { pt: 6.0 }, style: done }) { mut _v => }
+            }
+        }
+        v.on_drag({ ev => .Some(Msg.MediaSeek { at: (ev.x - ev.rect.x) / width }) })
+        v.row("len", ui.Box { w: .Fixed { pt: 36.0 } }) { mut v => v.text("t", clock(s.media_len), muted) }
+    }
+}
+
+fn play_glyph(mut v: ui.View<Msg>, key: str, playing: bool) needs { bloodyfiles.Win } {
+    let colour = paint(TEXT)
+    v.canvas(key, ui.Size { w: 14.0, h: 14.0 }, { mut c, _t =>
+        if playing {
+            block(mut c, 2.0, 1.0, 5.5, 13.0, colour)
+            block(mut c, 8.5, 1.0, 12.0, 13.0, colour)
+        } else {
+            c.tri_solid(ui.canvas.Pt.new(3.0, 1.0), ui.canvas.Pt.new(13.0, 7.0), ui.canvas.Pt.new(3.0, 13.0), colour, 0)
+        }
+    })
+}
+
+fn details(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let i = s.tab_of(s.active)
+    let at = s.panes[s.active].tabs[i].cursor
+    let wide = s.details_w()
+    if at >= s.panes[s.active].tabs[i].shown.len() {
+        v.col("details", ui.Box { w: .Fixed { pt: wide }, h: .Fill }) { mut _v => }
+        return
+    }
+    let k = s.panes[s.active].tabs[i].shown[at]
+    let dir = s.panes[s.active].tabs[i].items[k].dir
+    let name = s.panes[s.active].tabs[i].items[k].name.clone()
+    let modified = s.panes[s.active].tabs[i].items[k].modified
+    let path = join_path(s.panes[s.active].tabs[i].dir, name)
+    let kind: Kind = if dir { .Other } else { kind_of(name) }
+    let tall = preview_h(s)
+    let big = "p:$path|$modified"
+    let frame = v.style(ui.Style { bg: .Some(paint(if kind == .Video { 0x000000u32 } else { FILL })), radius: 8.0 })
+    let mono = v.style(ui.Style { color: .Some(paint(SECOND)), font: ui.Font.sized(11.0, ui.FACE_MONO) })
+    let title = ink(mut v, TEXT, 14.0)
+    let text_file = !dir && kind == .Other && !s.preview.is_empty() && s.preview != "Binary file" && s.preview != "Too large to preview" && s.preview != "Cannot read this file"
+    v.col("details", ui.Box { w: .Fixed { pt: wide }, h: .Fill, gap: 8.0, pad: ui.Insets.all(10.0) }) { mut v =>
+        v.col("preview", ui.Box { h: .Fixed { pt: tall }, style: frame }) { mut v =>
+            if text_file {
+                v.col("text", ui.Box { h: .Fill, pad: ui.Insets.all(10.0) }) { mut v =>
+                    let lines = ((tall - 24.0) / 15.0).to_u64()
+                    let chars = ((wide - 40.0) / 6.7).to_u64()
+                    code_lines(mut v, s.preview, name, lines, chars, mono)
+                }
+            } else {
+                v.col("big", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                    if !s.anim.is_empty() && !s.anim_image.is_none() {
+                        v.image("p", fit(s, "anim", wide - 20.0, tall), s.anim_image)
+                    } else if !dir && have(s, big) {
+                        picture(s, mut v, "p", big, fit(s, big, wide - 20.0, tall))
+                    } else {
+                        let (icon_of, _) = icon_want(path, name, dir)
+                        let large = "big:$icon_of"
+                        if have(s, large) {
+                            picture(s, mut v, "i", large, ui.Size { w: 64.0, h: 64.0 })
+                        } else {
+                            shell_icon(s, mut v, "i", path, name.clone(), dir, modified, 48.0)
+                        }
+                        if !dir && !s.preview.is_empty() {
+                            let note = ink(mut v, THIRD, 12.0)
+                            v.text("n", s.preview.clone(), note)
+                        }
+                    }
+                }
+            }
+        }
+        if kind == .Video || kind == .Audio { media_controls(s, mut v) }
+        v.text("name", name, title)
+        if kind == .Audio && !s.song.is_empty() { song_part(mut v, s.song, wide) }
+        rule_h(mut v, "rule", LINE)
+        v.col("facts", ui.Box { gap: 2.0 }) { mut v =>
+            detail_line(mut v, "type", "Type", type_name(name, dir))
+            if !dir { detail_line(mut v, "size", "Size", format_size(s.panes[s.active].tabs[i].items[k].size)) }
+            detail_line(mut v, "mod", "Modified", date_in(modified, s.prefs.date_format, s.prefs.clock))
+            detail_line(mut v, "loc", "Location", tab_title(s.panes[s.active].tabs[i].dir))
+        }
+    }
+}
+
+fn count_line(s: State, p: u64) -> str {
+    let i = s.tab_of(p)
+    let marked: u64 = 0
+    let bytes: u64 = 0
+    for it in s.panes[p].tabs[i].items {
+        if it.marked {
+            marked += 1
+            bytes += it.size
+        }
+    }
+    let heads: u64 = 0
+    for row in 0..s.panes[p].tabs[i].shown.len() {
+        if s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].head { heads += 1 }
+    }
+    let line = "${s.panes[p].tabs[i].shown.len() - heads} items"
+    if marked > 0 { line.push("   $marked selected · ${format_size(bytes)}") }
+    line
+}
+
+fn status(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let muted = ink(mut v, SECOND, 12.0)
+    let other = ink(mut v, THIRD, 12.0)
+    let alert = ink(mut v, ACCENT, 12.0)
+    let w = v.vp().w
+    v.row("status", ui.Box { h: .Fixed { pt: 31.0 }, align: .Center, pad: pad(12.0, 0.0, 12.0, 0.0) }) { mut v =>
+        if s.dual && s.busy.is_empty() {
+            v.row("first", ui.Box { w: .Fixed { pt: s.pane_w(0, w) + SPLIT_W - 2.0 } }) { mut v =>
+                v.text("count", count_line(s, 0), if s.active == 0 { muted } else { other })
+            }
+            v.text("second", count_line(s, 1), if s.active == 1 { muted } else { other })
+        } else {
+            v.text("count", count_line(s, s.active), muted)
+        }
+        v.space()
+        if s.tearing { v.text("note", "Let go to open the tab in a new window", alert) } else if s.busy.is_empty() { v.text("note", s.note, alert) } else { progress(s, mut v) }
+    }
+}
+
+fn progress(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let words = ink(mut v, TEXT, 12.0)
+    let track = v.style(ui.Style { bg: .Some(paint(PILL)), radius: 3.0 })
+    let bar = v.style(ui.Style { bg: .Some(paint(ACCENT)), radius: 3.0 })
+    let button = v.style(ui.Style { color: .Some(paint(ACCENT)), border: .Some(paint(BORDER)), border_w: 1.0, hover_bg: .Some(paint(HOVER)), radius: 4.0 })
+    v.row("busy", ui.Box { w: .Hug, gap: 10.0, align: .Center }) { mut v =>
+        v.row("words", ui.Box { w: .Fixed { pt: 310.0 }, justify: .End }) { mut v =>
+            v.text("t", s.busy, words)
+        }
+        if s.done >= 0.0 {
+            v.row("track", ui.Box { w: .Fixed { pt: 120.0 }, h: .Fixed { pt: 6.0 }, style: track }) { mut v =>
+                v.col("bar", ui.Box { w: .Fixed { pt: 120.0 * (if s.done > 1.0 { 1.0 } else { s.done }) }, h: .Fill, style: bar }) { mut _v => }
+            }
+        }
+        v.row("hold", ui.Box { w: .Fixed { pt: 62.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: button }) { mut v =>
+            v.text("t", tr(if s.copy_held { "Resume" } else { "Pause" }), ink(mut v, ACCENT, 12.0))
+            v.on_click(.PauseCopy)
+        }
+        v.row("stop", ui.Box { w: .Fixed { pt: 48.0 }, h: .Fixed { pt: 22.0 }, align: .Center, justify: .Center, style: button }) { mut v =>
+            v.text("t", tr("Stop"), ink(mut v, ACCENT, 12.0))
+        }
+        v.on_click(.StopCopy)
+    }
+}
+
+fn card(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { bg: .Some(surface(s, CARD)), color: .Some(paint(TEXT)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    v.col("card", ui.Box { w: .Fill, h: .Fill, style: st, pad: ui.Insets.all(1.0) }) { mut v =>
+        command_bar(s, mut v)
+        rule_h(mut v, "r1", LINE)
+        v.row("main", ui.Box { h: .Fill }) { mut v =>
+            pane_view(s, 0, mut v)
+            if s.dual {
+                let line = fill(mut v, LINE)
+                let grip = v.style(ui.Style { bg: .Some(clear()), hover_bg: .Some(paint(BORDER)) })
+                v.row("split", ui.Box { w: .Fixed { pt: SPLIT_W }, h: .Fill, justify: .Center, style: grip }) { mut v =>
+                    v.col("line", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: line }) { mut _v => }
+                }
+                v.on_input({ move ev =>
+                    match ev.kind {
+                        .Down { button, clicks: _ } => if button == .Left { ui.Reply.Send(Msg.GrabSplit { x: ev.rect.x + ev.x }) } else { .Pass }
+                        _ => .Pass
+                    }
+                })
+                pane_view(s, 1, mut v)
+            }
+            if s.preview_on {
+                let line = fill(mut v, LINE)
+                v.col("edge", ui.Box { w: .Fixed { pt: 1.0 }, h: .Fill, style: line }) { mut _v => }
+                details(s, mut v)
+            }
+        }
+        rule_h(mut v, "r2", LINE)
+        if s.prefs.status_bar == 1 || !s.busy.is_empty() { status(s, mut v) }
+    }
+}
+
+pub fn prompt_field() -> ui.Id { ui.key("root").child("rename").child("box").child("name") }
+
+pub fn path_field() -> ui.Id { ui.key("root").child("main").child("nav").child("address").child("path") }
+
+pub fn filter_field() -> ui.Id { ui.key("root").child("main").child("body").child("card").child("commands").child("filterbox").child("filter") }
+
+fn shortcuts(s: State, page: u64, mut v: ui.View<Msg>) {
+    let none = ui.Mods {}
+    let ctrl = ui.Mods { cmd: true }
+    let alt = ui.Mods { opt: true }
+    let line = s.cols_at(s.active, v.vp().w).to_i64()
+    v.key(.Up, none, .Cursor { rows: 0 - line, page })
+    v.key(.Down, none, .Cursor { rows: line, page })
+    v.key(.PageUp, none, .Cursor { rows: 0 - page.to_i64(), page })
+    v.key(.PageDown, none, .Cursor { rows: page.to_i64(), page })
+    v.key(.Home, none, .Cursor { rows: -1_000_000_000, page })
+    v.key(.End, none, .Cursor { rows: 1_000_000_000, page })
+    v.key(.Enter, none, .Submit)
+    v.key(.Escape, none, .Cancel)
+    v.key(.Backspace, none, .Up)
+    v.key(.Left, alt, .Back)
+    v.key(.Right, alt, .Forward)
+    v.key(.Tab, none, .SwitchPane)
+    v.key(.Insert, none, .Mark)
+    v.key(.Char { ch: 'd' }, ctrl, .Duplicate)
+    v.key(.Delete, none, .Delete)
+    v.key(.F { n: 2 }, none, .StartRename)
+    v.key(.F { n: 3 }, none, .ToggleDual)
+    v.key(.F { n: 5 }, none, .Refresh)
+    v.key(.F { n: 6 }, none, .ToOther { take: false })
+    v.key(.F { n: 7 }, none, .ToOther { take: true })
+    v.key(.F { n: 8 }, none, .StartNewFolder)
+    v.key(.F { n: 9 }, none, .TogglePreview)
+    v.key(.Char { ch: 'a' }, ctrl, .MarkAll)
+    v.key(.Char { ch: 'z' }, ctrl, .Undo)
+    v.key(.Char { ch: 'y' }, ctrl, .Redo)
+    v.key(.Char { ch: 'c' }, ctrl, .Copy)
+    v.key(.Char { ch: 'x' }, ctrl, .Cut)
+    v.key(.Char { ch: 'v' }, ctrl, .Paste)
+    v.key(.Char { ch: 't' }, ctrl, .NewTab)
+    v.key(.Char { ch: 'w' }, ctrl, .CloseTab)
+    v.key(.Char { ch: 'f' }, ctrl, .ShowFilter)
+    v.key(.Char { ch: 'l' }, ctrl, .EditPath)
+    if s.prefs.view == 2 {
+        v.key(.Left, none, .Up)
+        v.key(.Right, none, .Submit)
+    }
+    if s.grid() {
+        v.key(.Left, none, .Cursor { rows: -1, page })
+        v.key(.Right, none, .Cursor { rows: 1, page })
+    }
+    // Space arrives as a typed character, and stays with a box that is being typed in.
+    if s.prompt == .None && !s.editing_path && !s.filtering && s.menu is .None { v.key(.Char { ch: 32 }, none, .Look) }
+    if s.prompt == .None && !s.editing_path && !s.filtering && !s.look && s.menu is .None { type_keys(mut v) }
+}
+
+const MENU_W: f32 = 244.0
+const ENTRY_H: f32 = 32.0
+
+struct Entry {
+    glyph: Ico
+    label: str
+    hint: str = ""
+    act: Act
+    live: bool = true
+    rule: bool = false
+    checked: bool = false
+    msg: Option<Msg> = .None
+}
+
+fn entries(s: State, kind: MenuKind) -> Vec<Entry> needs { bloodyfiles.Win } {
+    let i = s.tab_of(s.active)
+    let at = s.panes[s.active].tabs[i].cursor
+    let folder = at < s.panes[s.active].tabs[i].shown.len() && s.panes[s.active].tabs[i].items[s.panes[s.active].tabs[i].shown[at]].dir
+    let real = !s.panes[s.active].tabs[i].dir.is_empty()
+    let can_paste = real && (!s.clipboard.is_empty() || bloodyfiles.Win.clip_has() == 1 || bloodyfiles.Win.clip_other() == 1)
+    let key = s.panes[s.active].tabs[i].spec.key
+    let out: Vec<Entry> = []
+    match kind {
+        .Convert => {
+            for c in convert_choices(s.panes[s.active].tabs[i].current_path() ?? "") {
+                out.push(Entry { glyph: .File, label: c.1.clone(), act: .ConvertMenu, msg: .Some(Msg.ConvertTo { format: c.0 }) })
+            }
+        }
+        .Tags => {
+            let now = s.tag_of(s.panes[s.active].tabs[i].current_path() ?? "")
+            out.push(Entry { glyph: .File, label: "Red", act: .TagRed, checked: now == 1 })
+            out.push(Entry { glyph: .File, label: "Orange", act: .TagOrange, checked: now == 2 })
+            out.push(Entry { glyph: .File, label: "Green", act: .TagGreen, checked: now == 3 })
+            out.push(Entry { glyph: .File, label: "Blue", act: .TagBlue, checked: now == 4 })
+            out.push(Entry { glyph: .File, label: "Purple", act: .TagPurple, checked: now == 5 })
+            out.push(Entry { glyph: .X, label: "No tag", act: .TagNone, rule: true, live: now != 0 })
+        }
+        .Tab => {
+            let pinned = s.tab_at < s.panes[s.active].tabs.len() && s.panes[s.active].tabs[s.tab_at].pinned
+            let more = s.panes[s.active].tabs.len() > 1
+            out.push(Entry { glyph: .TextCursorInput, label: "Rename tab", act: .TabRename })
+            out.push(Entry { glyph: .Pin, label: if pinned { "Unpin tab" } else { "Pin tab" }, act: .TabPin })
+            out.push(Entry { glyph: .X, label: "Close other tabs", act: .CloseOthers, live: more })
+            out.push(Entry { glyph: .FolderPlus, label: "Save tabs as session", act: .SaveSession, rule: true })
+            for n in 0..s.sessions.len() {
+                if n >= 6 { break }
+                out.push(Entry { glyph: .Plus, label: "Add to ${s.sessions[n].name}", act: .SessionAdd, msg: .Some(Msg.AddToSession { index: n }) })
+            }
+        }
+        .Session => {
+            let shown = (s.session_open ?? std.u64.MAX) == s.session_at
+            out.push(Entry { glyph: .FolderOpen, label: "Open", act: .SessionOpen })
+            out.push(Entry { glyph: .ListChecks, label: if shown { "Hide folders" } else { "Edit folders" }, act: .SessionShow })
+            out.push(Entry { glyph: .Plus, label: "Add this tab", act: .SessionAdd })
+            out.push(Entry { glyph: .RotateCw, label: "Replace with open tabs", act: .SessionReplace })
+            out.push(Entry { glyph: .TextCursorInput, label: "Rename", act: .SessionRename, rule: true })
+            out.push(Entry { glyph: .Trash, label: "Delete session", act: .SessionDelete })
+        }
+        .Item => {
+            out.push(Entry { glyph: .FolderOpen, label: "Open", hint: "Enter", act: .Open })
+            if !folder { out.push(Entry { glyph: .FilePlus, label: "Open in Bloodynotes", act: .OpenNotes }) }
+            if folder {
+                out.push(Entry { glyph: .Plus, label: "Open in new tab", act: .OpenTab })
+                out.push(Entry { glyph: .SquareTerminal, label: "Open in Terminal", act: .Terminal })
+                let path = s.panes[s.active].tabs[i].current_path() ?? ""
+                if s.can_unpin(path) {
+                    out.push(Entry { glyph: .PanelLeft, label: "Unpin from sidebar", act: .Unpin })
+                } else if !s.is_pinned(path) {
+                    out.push(Entry { glyph: .PanelLeft, label: "Pin to sidebar", act: .Pin })
+                }
+            }
+            out.push(Entry { glyph: .FilePlus, label: "Duplicate", hint: "Ctrl+D", act: .Duplicate, live: real })
+            if real && !folder && is_archive(s.panes[s.active].tabs[i].current_path() ?? "") { out.push(Entry { glyph: .FolderPlus, label: "Extract", act: .Extract }) }
+            out.push(Entry { glyph: .File, label: "Compress to ZIP", act: .Compress, live: real })
+            if folder {
+                out.push(Entry { glyph: .FolderOpen, label: "Flatten folder", act: .Flatten, live: real })
+                out.push(Entry { glyph: .Copy, label: "Find duplicate files", act: .Duplicates, live: real })
+            }
+            out.push(Entry { glyph: .Pin, label: "Add to Shelf", act: .ShelfAdd, live: real })
+            out.push(Entry { glyph: .ListChecks, label: "Colour tag...", act: .TagMenu, live: real })
+            if real && !folder {
+                if converts(s.panes[s.active].tabs[i].current_path() ?? "") { out.push(Entry { glyph: .RotateCw, label: "Convert to...", act: .ConvertMenu }) }
+                out.push(Entry { glyph: .Share2, label: "Send to a nearby device...", act: .Share })
+            }
+            for n in 0..s.addons.len() {
+                out.push(Entry { glyph: .SquareTerminal, label: s.addons[n].name.clone(), act: .EditAddons, rule: n == 0, msg: .Some(Msg.RunAddon { index: n }) })
+            }
+            out.push(Entry { glyph: .Copy, label: "Copy as path", act: .CopyPath, rule: true })
+            out.push(Entry { glyph: .ArrowLeft, label: "Undo", hint: "Ctrl+Z", act: .Undo, live: !s.undo.is_empty() })
+            out.push(Entry { glyph: .RotateCw, label: "Redo", hint: "Ctrl+Y", act: .Redo, live: !s.redo.is_empty() })
+            out.push(Entry { glyph: .Wrench, label: "Properties", hint: "", act: .Properties })
+            out.push(Entry { glyph: .ExternalLink, label: "Show more options", act: .More, rule: true })
+        }
+        .Folder => {
+            out.push(Entry { glyph: .ArrowLeft, label: "Undo", hint: "Ctrl+Z", act: .Undo, live: !s.undo.is_empty() })
+            out.push(Entry { glyph: .RotateCw, label: "Redo", hint: "Ctrl+Y", act: .Redo, live: !s.redo.is_empty() })
+            out.push(Entry { glyph: .FolderPlus, label: "New folder", hint: "F8", act: .NewFolder })
+            out.push(Entry { glyph: .FilePlus, label: "New text document", act: .NewFile })
+            out.push(Entry { glyph: .ClipboardPaste, label: "Paste", hint: "Ctrl+V", act: .Paste, live: can_paste })
+            out.push(Entry { glyph: .ListChecks, label: "Select all", hint: "Ctrl+A", act: .SelectAll, rule: true })
+            out.push(Entry { glyph: .RotateCw, label: "Refresh", hint: "F5", act: .Refresh })
+            out.push(Entry { glyph: .FolderOpen, label: "Flatten this folder", act: .Flatten, live: real })
+            out.push(Entry { glyph: .Copy, label: "Find duplicate files", act: .Duplicates, live: real })
+            out.push(Entry { glyph: .Folder, label: "Find on every drive", act: .FindNames, rule: true })
+            out.push(Entry { glyph: .FileText, label: "Search inside files", act: .FindInside, live: real })
+            out.push(Entry { glyph: .LayoutGrid, label: "Quick search", hint: "Alt+Space", act: .QuickSearch })
+            out.push(Entry { glyph: .SquareTerminal, label: "Edit add-ons", act: .EditAddons })
+            out.push(Entry { glyph: .Settings, label: "Language...", act: .PickLanguage })
+            out.push(Entry { glyph: .RotateCw, label: "Check for updates", act: .CheckUpdates })
+            out.push(Entry { glyph: .SquareTerminal, label: "Open in Terminal", act: .Terminal, rule: true })
+            out.push(Entry { glyph: .Wrench, label: "Properties", hint: "", act: .Properties })
+            out.push(Entry { glyph: .ExternalLink, label: "Show more options", act: .More, rule: true })
+        }
+        .New => {
+            out.push(Entry { glyph: .FolderPlus, label: "Folder", hint: "F8", act: .NewFolder, live: real })
+            out.push(Entry { glyph: .FilePlus, label: "Text document", act: .NewFile, live: real })
+        }
+        .Sort => {
+            out.push(Entry { glyph: .FileText, label: "Name", act: .SortName, checked: key == .Name })
+            out.push(Entry { glyph: .FileText, label: "Date modified", act: .SortDate, checked: key == .Modified })
+            out.push(Entry { glyph: .FileText, label: "Type", act: .SortType, checked: key == .Type })
+            out.push(Entry { glyph: .FileText, label: "Size", act: .SortSize, checked: key == .Size })
+            out.push(Entry { glyph: .ListChecks, label: "No groups", act: .GroupNone, checked: s.group == 0, rule: true })
+            out.push(Entry { glyph: .ListChecks, label: "Group by type", act: .GroupType, checked: s.group == 1 })
+            out.push(Entry { glyph: .ListChecks, label: "Group by date", act: .GroupDate, checked: s.group == 2 })
+            out.push(Entry { glyph: .ListChecks, label: "Group by size", act: .GroupSize, checked: s.group == 3 })
+        }
+        .View => {
+            out.push(Entry { glyph: .LayoutGrid, label: "Two panes", hint: "F3", act: .TwoPanes, checked: s.dual })
+            out.push(Entry { glyph: .LayoutGrid, label: "Swap panels", act: .SwapPanels, live: s.dual })
+            out.push(Entry { glyph: .ListChecks, label: "Compare panes", act: .ComparePanes, live: s.dual })
+            out.push(Entry { glyph: .Copy, label: "Copy to other pane", hint: "F6", act: .CopyAcross, live: s.dual })
+            out.push(Entry { glyph: .ArrowRight, label: "Move to other pane", hint: "F7", act: .MoveAcross, live: s.dual })
+            out.push(Entry { glyph: .PanelRight, label: "Details pane", hint: "F9", act: .Details, checked: s.preview_on })
+            out.push(Entry { glyph: .PanelLeft, label: "Sidebar", act: .Sidebar, checked: s.sidebar_on })
+            out.push(Entry { glyph: .ListChecks, label: "Details view", act: .ViewList, checked: s.prefs.view == 0, rule: true })
+            out.push(Entry { glyph: .LayoutGrid, label: "Grid view", act: .ViewGrid, checked: s.prefs.view == 1 })
+            out.push(Entry { glyph: .PanelLeft, label: "Column view", act: .ViewColumns, checked: s.prefs.view == 2 })
+            out.push(Entry { glyph: .Image, label: "Photos view", act: .ViewPhotos, checked: s.prefs.view == 3 })
+            out.push(Entry { glyph: .Eye, label: "Hidden files", act: .Hidden, checked: s.show_hidden })
+            out.push(Entry { glyph: .HardDrive, label: "Folder sizes", act: .FolderSizes, checked: s.sizes_on })
+            out.push(Entry { glyph: .LayoutGrid, label: "Disk usage map", act: .DiskMap })
+            out.push(Entry { glyph: .FolderPlus, label: "Save tabs as session", act: .SaveSession, rule: true })
+        }
+        .Shell => {}
+    }
+    out
+}
+
+fn menu_icon(mut v: ui.View<Msg>, key: str, id: Ico, rgb: u32) needs { bloodyfiles.Win } {
+    let colour = paint(rgb)
+    v.canvas(key, ui.Size { w: 16.0, h: 16.0 }, { mut c, _t =>
+        c.set_overlay(true)
+        stroke_icon(mut c, id, 16.0 / 24.0, ui.canvas.StrokeStyle { ink: colour, width: 1.25 })
+    })
+}
+
+fn quick(mut v: ui.View<Msg>, key: str, id: Ico, act: Act) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0, overlay: true })
+    v.row(key, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 32.0 }, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+        menu_icon(mut v, "i", id, TEXT)
+    }
+    v.on_click(.Pick { act })
+}
+
+fn menu_rule(mut v: ui.View<Msg>, key: str) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { bg: .Some(paint(BORDER)), overlay: true })
+    v.col(key, ui.Box { h: .Fixed { pt: 9.0 }, pad: pad(2.0, 4.0, 2.0, 4.0) }) { mut v =>
+        v.col("l", ui.Box { h: .Fixed { pt: 1.0 }, style: st }) { mut _v => }
+    }
+}
+
+fn menu_line(mut v: ui.View<Msg>, n: u64, e: Entry) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { hover_bg: .Some(if e.live { paint(PICKED) } else { clear() }), radius: 5.0, overlay: true })
+    let text = v.style(ui.Style { color: .Some(paint(if e.live { TEXT } else { DIM })), font: ui.Font.sized(13.0, ui.FACE_REGULAR), overlay: true })
+    let side = v.style(ui.Style { color: .Some(paint(THIRD)), font: ui.Font.sized(11.0, ui.FACE_REGULAR), overlay: true })
+    let act = e.act
+    v.row_ix(n, ui.Box { h: .Fixed { pt: ENTRY_H }, gap: 10.0, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+        menu_icon(mut v, "i", if e.checked { Ico.Check } else { e.glyph }, if !e.live { DIM } else if e.checked { ACCENT } else { SECOND })
+        v.text("t", tr(e.label), text)
+        v.space()
+        v.text("h", e.hint.clone(), side)
+    }
+    if e.live {
+        match e.msg {
+            .Some(msg) => v.on_click(msg.clone())
+            .None => v.on_click(.Pick { act })
+        }
+    }
+}
+
+fn context_menu(s: State, m: Menu, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    if m.kind == .Shell {
+        shell_menu(s, m, mut v)
+        return
+    }
+    let list = entries(s, m.kind)
+    let rules: u64 = 0
+    for e in list { if e.rule { rules += 1 } }
+    let strip: f32 = if m.kind == .Item { 41.0 } else { 0.0 }
+    let tall: f32 = 10.0 + strip + list.len().to_f32() * ENTRY_H + rules.to_f32() * 9.0
+    let w = v.vp().w
+    let h = v.vp().h
+    let x: f32 = if m.x + MENU_W > w - 8.0 { w - MENU_W - 8.0 } else { m.x }
+    let y: f32 = if m.y + tall > h - 8.0 { if m.y <= h && m.y - tall > 8.0 { m.y - tall } else { h - tall - 8.0 } } else { m.y }
+    let veil = v.style(ui.Style { overlay: true })
+    v.col("veil", ui.Box { w: .Fill, h: .Fill, style: veil, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(paint(FILL)), color: .Some(paint(TEXT)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 8.0, overlay: true })
+        v.col("panel", ui.Box { w: .Fixed { pt: MENU_W }, h: .Fixed { pt: tall }, style: panel, pad: ui.Insets.all(5.0) }) { mut v =>
+            if m.kind == .Item {
+                v.row("quick", ui.Box { h: .Fixed { pt: 32.0 }, gap: 2.0 }) { mut v =>
+                    quick(mut v, "cut", .Scissors, .Cut)
+                    quick(mut v, "copy", .Copy, .Copy)
+                    quick(mut v, "rename", .TextCursorInput, .Rename)
+                    quick(mut v, "share", .Share2, .Share)
+                    quick(mut v, "delete", .Trash, .Delete)
+                }
+                menu_rule(mut v, "top")
+            }
+            for n in 0..list.len() {
+                if list[n].rule { menu_rule(mut v, "r$n") }
+                menu_line(mut v, n, list[n])
+            }
+        }
+        // Keys bound under the veil are not heard, so the menu binds its own.
+        v.key(.Escape, ui.Mods {}, .CloseMenu)
+    }
+    // Declared after the veil, so it is the veil's: inside it, it would be the panel's.
+    v.on_input({ move ev =>
+        let px = ev.rect.x + ev.x
+        let py = ev.rect.y + ev.y
+        if px >= x && px < x + MENU_W && py >= y && py < y + tall { return .Pass }
+        match ev.kind {
+            .Down { button, clicks: _ } => if button == .Right {
+                ui.Reply.Send(Msg.MenuRight { x: px, y: py })
+            } else {
+                ui.Reply.Send(Msg.CloseMenu)
+            }
+            .Wheel { .. } => ui.Reply.Send(Msg.CloseMenu)
+            _ => .Pass
+        }
+    })
+}
+
+const SHELL_W: f32 = 320.0
+const SHELL_H: f32 = 28.0
+
+fn shell_line(s: State, mut v: ui.View<Msg>, n: u64) needs { bloodyfiles.Win } {
+    let flags = s.shell[n].flags
+    let live = flags & 4 == 0
+    let st = v.style(ui.Style { hover_bg: .Some(if live { paint(PICKED) } else { clear() }), radius: 5.0, overlay: true })
+    let text = v.style(ui.Style { color: .Some(paint(if live { TEXT } else { DIM })), font: ui.Font.sized(13.0, if flags & 8 != 0 { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }), overlay: true })
+    let side = v.style(ui.Style { color: .Some(paint(THIRD)), font: ui.Font.sized(12.0, ui.FACE_REGULAR), overlay: true })
+    v.row_ix(n, ui.Box { h: .Fixed { pt: SHELL_H }, gap: 10.0, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+        if !s.shell[n].icon.is_none() {
+            v.image("i", ui.Size { w: 16.0, h: 16.0 }, s.shell[n].icon)
+        } else {
+            gap_w(mut v, "i", 16.0)
+        }
+        v.text("t", s.shell[n].text.clone(), text)
+        v.space()
+        if flags & 2 != 0 { v.text("h", ">", side) }
+    }
+    if live { v.on_click(.ShellPick { index: n }) }
+}
+
+fn shell_menu(s: State, m: Menu, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let w = v.vp().w
+    let h = v.vp().h
+    let back: f32 = if s.shell_depth > 0 { SHELL_H + 9.0 } else { 0.0 }
+    let tall: f32 = 10.0 + back
+    let end = s.shell_scroll
+    while end < s.shell.len() {
+        let next: f32 = if s.shell[end].flags & 1 != 0 { 9.0 } else { SHELL_H }
+        if tall + next > h - 16.0 { break }
+        tall += next
+        end += 1
+    }
+    let x: f32 = if m.x + SHELL_W > w - 8.0 { w - SHELL_W - 8.0 } else { m.x }
+    let y: f32 = if m.y + tall > h - 8.0 { h - tall - 8.0 } else { m.y }
+    let veil = v.style(ui.Style { overlay: true })
+    v.col("veil", ui.Box { w: .Fill, h: .Fill, style: veil, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
+        let panel = v.style(ui.Style { bg: .Some(paint(FILL)), color: .Some(paint(TEXT)), border: .Some(paint(BORDER)), border_w: 1.0, radius: 8.0, overlay: true })
+        v.col("panel", ui.Box { w: .Fixed { pt: SHELL_W }, h: .Fixed { pt: tall }, style: panel, pad: ui.Insets.all(5.0) }) { mut v =>
+            if s.shell_depth > 0 {
+                let st = v.style(ui.Style { hover_bg: .Some(paint(PICKED)), radius: 5.0, overlay: true })
+                let text = v.style(ui.Style { color: .Some(paint(SECOND)), font: ui.Font.sized(13.0, ui.FACE_REGULAR), overlay: true })
+                v.row("back", ui.Box { h: .Fixed { pt: SHELL_H }, gap: 10.0, align: .Center, style: st, pad: pad(10.0, 0.0, 10.0, 0.0) }) { mut v =>
+                    menu_icon(mut v, "i", .ArrowLeft, SECOND)
+                    v.text("t", "Back", text)
+                }
+                v.on_click(.ShellBack)
+                menu_rule(mut v, "backrule")
+            }
+            for n in s.shell_scroll..end {
+                if s.shell[n].flags & 1 != 0 { menu_rule(mut v, "r$n") } else { shell_line(s, mut v, n) }
+            }
+        }
+        v.key(.Escape, ui.Mods {}, .CloseMenu)
+    }
+    v.on_input({ move ev =>
+        let px = ev.rect.x + ev.x
+        let py = ev.rect.y + ev.y
+        let inside = px >= x && px < x + SHELL_W && py >= y && py < y + tall
+        match ev.kind {
+            .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.ShellScroll { dy })
+            .Down { button: _, clicks: _ } => if inside { .Pass } else { ui.Reply.Send(Msg.CloseMenu) }
+            _ => .Pass
+        }
+    })
+}
+
+fn page_of(s: State, p: u64, mut v: ui.View<Msg>) -> u64 {
+    let room = v.vp().h - (if s.prefs.status_bar == 1 { 209.0 } else { 178.0 }) + (if s.grid() { HEAD_H } else { 0.0 })
+    let n: u64 = 1
+    while n < 200 && (n + 1).to_f32() * s.item_h() <= room { n += 1 }
+    n * s.cols_at(p, v.vp().w)
+}
+
+fn rename_box(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let row = s.panes[p].tabs[i].cursor
+    let top = s.first_row(p)
+    if row < top || row >= top + page { return }
+    let w = v.vp().w
+    let wide = s.pane_w(p, w)
+    let x: f32 = s.pane_x(p, w) + 38.0
+    let y: f32 = (if s.dual { 167.0 } else { 166.0 }) + (row - top).to_f32() * s.row_h() + (s.row_h() - 26.0) / 2.0
+    let others: f32 = 0.0
+    for c in s.columns(wide) { others += c.width }
+    let room: f32 = wide - 90.0 - others
+    let field_w: f32 = if room < 180.0 { 180.0 } else { room }
+    if s.grid() {
+        let across = s.cols_at(p, w)
+        let col = (row - top) % across
+        let cell = cell_across(wide, s.cell_w())
+        x = s.pane_x(p, w) + 8.0 + col.to_f32() * cell + 2.0
+        y = (if s.dual { 167.0 } else { 166.0 }) - HEAD_H + ((row - top) / across).to_f32() * s.cell_h() + 66.0 - s.off_of(p)
+        field_w = cell - 4.0
+    }
+    let st = input_box(mut v, true, 7.0)
+    let bare = bare_field(mut v, 13.0)
+    v.col("rename", ui.Box { w: .Fill, h: .Fill, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: field_w }, h: .Fixed { pt: 26.0 }, style: st, pad: pad(1.0, 1.0, 1.0, 1.0) }) { mut v =>
+            v.field("name", "Name", s.prompt_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 24.0 }, style: bare }, { move t => Msg.PromptTyped { text: t.clone() } })
+        }
+        v.key(.Escape, ui.Mods {}, .Cancel)
+        v.key(.Enter, ui.Mods {}, .Submit)
+    }
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let page = page_of(s, s.active, mut v)
+    let root = v.style(ui.Style { bg: .Some(surface(s, WINDOW)), color: .Some(paint(TEXT)) })
+    v.stack("root", ui.Box { h: .Fill, style: root }) { mut v =>
+        v.col("main", ui.Box { h: .Fill }) { mut v =>
+            title_bar(s, mut v)
+            if s.settings_open {
+                settings_page(s, mut v)
+                return
+            }
+            if s.look {
+                look_page(s, mut v)
+                shortcuts(s, page, mut v)
+                return
+            }
+            nav_bar(s, mut v)
+            v.row("body", ui.Box { h: .Fill, pad: pad(0.0, 0.0, 8.0, 8.0) }) { mut v =>
+                if s.sidebar_on { sidebar(s, mut v) } else { gap_w(mut v, "nogap", 8.0) }
+                if s.prompt == .Bulk {
+                    bulk_panel(s, mut v)
+                } else if s.found_mode != 0 {
+                    found_page(s, mut v)
+                } else if s.usage {
+                    usage_page(s, mut v)
+                } else {
+                    trail_columns(s, mut v)
+                    card(s, page, mut v)
+                }
+            }
+            if s.found_mode == 0 { shortcuts(s, page, mut v) }
+        }
+        if s.prompt == .Rename { rename_box(s, page, mut v) }
+        if s.menu is .Some(m) { context_menu(s, m, mut v) }
+    }
+}
+
+fn bulk_panel(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let count = s.bulk_paths.len()
+    let sheet = v.style(ui.Style { bg: .Some(surface(s, CARD)), border: .Some(paint(LINE)), border_w: 1.0, radius: 10.0 })
+    let title = ink(mut v, TEXT, 18.0)
+    let label = ink(mut v, SECOND, 12.0)
+    let muted = ink(mut v, THIRD, 12.0)
+    let bare = bare_field(mut v, 13.0)
+    v.col("bulk", ui.Box { w: .Fill, h: .Fill, gap: 8.0, style: sheet, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.row("head", ui.Box { h: .Fixed { pt: 30.0 }, gap: 8.0, align: .Center }) { mut v =>
+            v.text("title", "Rename $count items", title)
+            v.space()
+            bulk_button(mut v, "cancel", "Cancel", false, .Some(.Cancel))
+            bulk_button(mut v, "ok", "Rename", s.bulk_problem.is_empty(), if s.bulk_problem.is_empty() { .Some(.Submit) } else { .None })
+        }
+        bulk_field(mut v, 0, "New name", "", s.bulk_template, label, bare)
+        bulk_field(mut v, 1, "Find", "", s.bulk_find, label, bare)
+        bulk_field(mut v, 2, "Replace with", "", s.bulk_replace, label, bare)
+        v.text("help", "In New name, {name} stands for the old name and ### for a number. Leave it empty to keep the names.", muted)
+        v.row("case", ui.Box { h: .Fixed { pt: 30.0 }, gap: 6.0, align: .Center }) { mut v =>
+            v.row("l", ui.Box { w: .Fixed { pt: 100.0 } }) { mut v => v.text("t", "Letters", label) }
+            bulk_button(mut v, "c0", "As they are", s.bulk_case == 0, .Some(.BulkCase { case: 0 }))
+            bulk_button(mut v, "c1", "lowercase", s.bulk_case == 1, .Some(.BulkCase { case: 1 }))
+            bulk_button(mut v, "c2", "UPPERCASE", s.bulk_case == 2, .Some(.BulkCase { case: 2 }))
+            bulk_button(mut v, "c3", "Title Case", s.bulk_case == 3, .Some(.BulkCase { case: 3 }))
+        }
+        let alert = ink(mut v, ACCENT, 12.0)
+        if !s.bulk_problem.is_empty() { v.text("problem", s.bulk_problem, alert) }
+        rule_h(mut v, "rule", LINE)
+        let room = v.vp().h - 470.0
+        let lines: u64 = 1
+        while lines < 40 && (lines + 1).to_f32() * 22.0 <= room { lines += 1 }
+        for n in 0..(if count < lines { count } else { lines }) {
+            let was = base_name(s.bulk_paths[n])
+            let now = s.bulk_new[n].clone()
+            let same = was == now
+            let fresh = ink(mut v, if same { THIRD } else { TEXT }, 12.0)
+            v.row_ix(n, ui.Box { h: .Fixed { pt: 20.0 }, gap: 12.0, align: .Center }) { mut v =>
+                v.row("a", ui.Box { w: .Fill }) { mut v => v.text("t", was, muted) }
+                v.row("b", ui.Box { w: .Fill }) { mut v => v.text("t", now, fresh) }
+            }
+        }
+        if count > lines { v.text("rest", "and ${count - lines} more", muted) }
+        v.key(.Escape, ui.Mods {}, .Cancel)
+        v.key(.Enter, ui.Mods {}, .Submit)
+    }
+}
+
+fn bulk_field(mut v: ui.View<Msg>, which: u32, name: str, hint: str, value: str, label: ui.StyleId, bare: ui.StyleId) needs { bloodyfiles.Win } {
+    let around = input_box(mut v, false, 9.0)
+    v.row_ix(100 + which.to_u64(), ui.Box { h: .Fixed { pt: 32.0 }, gap: 6.0, align: .Center }) { mut v =>
+        v.row("l", ui.Box { w: .Fixed { pt: 100.0 } }) { mut v => v.text("t", name, label) }
+        v.row("box", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, align: .Center, style: around, pad: pad(9.0, 1.0, 9.0, 1.0) }) { mut v =>
+            v.field("in", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 28.0 }, style: bare }, { move t => Msg.BulkText { which, text: t.clone() } })
+        }
+    }
+}
+
+fn bulk_button(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Option<Msg>) needs { bloodyfiles.Win } {
+    let st = v.style(ui.Style { bg: .Some(paint(if on { DEEP } else { PILL })), hover_bg: .Some(paint(if on { DEEP } else { PICKED })), radius: 8.0 })
+    let text = ink(mut v, if msg is .Some { TEXT } else { DIM }, 12.0)
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, align: .Center, style: st, pad: pad(12.0, 0.0, 12.0, 0.0) }) { mut v =>
+        v.text("t", label, text)
+    }
+    if move msg is .Some(m) { v.on_click(move m) }
+}
+
+/// A date with every digit in a slot of the same width, so that dates line up down a column. The
+/// font's own digits differ, and there is no setting for equal ones on Windows.
+/// `text`, cut short with "…" when it is wider than `room`: text that does not fit would
+/// otherwise wrap onto a second line that the row has no space for.
+fn one_line(mut v: ui.View<Msg>, text: str, room: f32, size: f32) -> str {
+    let font = ui.Font.sized(size, ui.FACE_REGULAR)
+    let wide = v.measure_text(text.clone(), font)
+    if wide <= room || text.is_empty() { return text.clone() }
+    let keep = (text.len().to_f32() * room / wide).to_u64()
+    loop {
+        let cut = text[0..text.floor_char_boundary(keep)].clone()
+        cut.push("…")
+        if keep == 0 || v.measure_text(cut.clone(), font) <= room { return cut }
+        keep -= 1
+    }
+}
+
+fn date_text(mut v: ui.View<Msg>, date: str, size: f32, style: ui.StyleId) {
+    let slot = v.measure_text("0", ui.Font.sized(size, ui.FACE_REGULAR))
+    let bytes = std.bytes.of_str(date)
+    let n: u64 = 0
+    let part: u64 = 0
+    while n < bytes.len() {
+        let digit = bytes[n] >= '0' && bytes[n] <= '9'
+        let one: Vec<u8> = []
+        while n < bytes.len() && (bytes[n] >= '0' && bytes[n] <= '9') == digit {
+            one.push(bytes[n])
+            n += 1
+        }
+        let count = one.len().to_f32()
+        v.row_ix(part, ui.Box { w: if digit { .Fixed { pt: slot * count } } else { .Hug }, justify: .Center, gap: 0.0 }) { mut v =>
+            v.text("c", std.text.from_utf8_lossy(one.view_of()), style)
+        }
+        part += 1
+    }
+}
+
+fn tag_dots(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    if s.tags.is_empty() { return }
+    v.row("tags", ui.Box { h: .Fixed { pt: 24.0 }, gap: 6.0, align: .Center, pad: pad(10.0, 0.0, 0.0, 0.0) }) { mut v =>
+        for colour in 1..6u32 {
+            let any = false
+            for n in 0..s.tags.len() {
+                if s.tags[n].colour == colour { any = true }
+            }
+            if !any { continue }
+            let dot = v.style(ui.Style { bg: .Some(tag_paint(colour)), radius: 8.0 })
+            v.col_ix(colour.to_u64(), ui.Box { w: .Fixed { pt: 16.0 }, h: .Fixed { pt: 16.0 }, style: dot }) { mut v =>
+                v.on_click(.FoundShow { mode: 5, tag: colour })
+            }
+        }
+    }
+}
+
+fn code_colour(class: u8) -> u32 {
+    match class {
+        1 => 0xE0787Au32
+        2 => 0x9CC584u32
+        3 => 0x8A7F80u32
+        4 => 0xD9A066u32
+        5 => 0x6FC1C9u32
+        6 => 0xC9A0E8u32
+        _ => SECOND
+    }
+}
+
+fn code_lines(mut v: ui.View<Msg>, text: str, name: str, lines: u64, chars: u64, mono: ui.StyleId) needs { bloodyfiles.Win } {
+    let which = lang_of(name)
+    let rules = lang(which)
+    let state = IN_CODE
+    let inks: Vec<ui.StyleId> = []
+    for c in 0..7u64 { inks.push(v.style(ui.Style { color: .Some(paint(code_colour(c.to_u8()))), font: ui.Font.sized(11.0, ui.FACE_MONO) })) }
+    let one = v.measure_text("0000000000000000000000000000000000000000", ui.Font.sized(11.0, ui.FACE_MONO)) / 40.0
+    let n: u64 = 0
+    for raw in text.split("\n") {
+        let line = raw.clone()
+        if n >= lines { break }
+        let flat = line.replace("\t", "  ").replace("\r", "").clone()
+        let cut: u64 = if flat.len() > chars { flat.floor_char_boundary(chars) } else { flat.len() }
+        let shown = flat[0..cut].clone()
+        if which.is_empty() || shown.is_empty() {
+            v.row_ix(n, ui.Box {}) { mut v => v.text("l", shown, mono) }
+        } else {
+            let classes: Vec<u8> = []
+            let bytes = std.bytes.of_str(shown)
+            state = colour_line(rules, bytes.view_of(), state, mut classes)
+            v.row_ix(n, ui.Box { gap: 0.0 }) { mut v =>
+                let from: u64 = 0
+                while from < shown.len() {
+                    let class = classes[from]
+                    let to = from + 1
+                    while to < shown.len() && (classes[to] == class || !shown.is_char_boundary(to)) { to += 1 }
+                    let part = shown[from..to].clone()
+                    // Each run is given its width, or the row squeezes them and they wrap.
+                    let count: u64 = 0
+                    for k in from..to { if shown.is_char_boundary(k) { count += 1 } }
+                    v.row_ix(from, ui.Box { w: .Fixed { pt: count.to_f32() * one + 0.5 } }) { mut v => v.text("w", part, inks[class.to_u64()]) }
+                    from = to
+                }
+            }
+        }
+        n += 1
+    }
+}
+
+fn song_part(mut v: ui.View<Msg>, song: str, wide: f32) needs { bloodyfiles.Win } {
+    let strong = ink(mut v, TEXT, 12.0)
+    let muted = ink(mut v, SECOND, 12.0)
+    v.col("song", ui.Box { gap: 1.0 }) { mut v =>
+        let n: u64 = 0
+        for raw in song.split("\n") {
+            let line = raw.replace("\r", "").clone()
+            if n >= 14 { break }
+            if !line.is_empty() {
+                let style = if n == 0 { strong } else { muted }
+                let cut = one_line(mut v, line, wide - 24.0, 12.0)
+                v.row_ix(n, ui.Box {}) { mut v => v.text("l", cut, style) }
+            }
+            n += 1
+        }
+    }
+}

@@ -1,0 +1,221 @@
+namespace bloodyfiles
+
+pub fn group_of(it: Item, group: u32, now: i64) -> (u64, str) {
+    if group == 1 {
+        if it.dir { return (0, "Folders") }
+        return (1, type_name(it.name, false))
+    }
+    if group == 2 {
+        let today = now - now % 86400
+        if it.modified >= today { return (0, "Today") }
+        if it.modified >= today - 86400 { return (1, "Yesterday") }
+        if it.modified >= today - 6 * 86400 { return (2, "Last 7 days") }
+        if it.modified >= today - 30 * 86400 { return (3, "Last 30 days") }
+        if it.modified >= today - 365 * 86400 { return (4, "Last 12 months") }
+        return (5, "Older")
+    }
+    if it.dir { return (0, "Folders") }
+    if it.size >= 1073741824 { return (1, "Huge: 1 GB and more") }
+    if it.size >= 134217728 { return (2, "Large: 128 MB to 1 GB") }
+    if it.size >= 1048576 { return (3, "Medium: 1 to 128 MB") }
+    if it.size >= 16384 { return (4, "Small: 16 KB to 1 MB") }
+    if it.size > 0 { return (5, "Tiny: under 16 KB") }
+    (6, "Empty")
+}
+
+pub fn group_order(a: Item, b: Item, group: u32, now: i64, spec: SortSpec) -> Ordering {
+    let (x, p) = group_of(a, group, now)
+    let (y, q) = group_of(b, group, now)
+    if x < y { return .Less }
+    if x > y { return .Greater }
+    if p != q { return compare(Item { name: p.clone(), dir: false }, Item { name: q.clone(), dir: false }, SortSpec {}) }
+    compare(a, b, spec)
+}
+
+pub fn State.is_head(s: State, p: u64, row: u64) -> bool {
+    let i = s.tab_of(p)
+    row < s.panes[p].tabs[i].shown.len() && s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].head
+}
+
+pub fn State.skip_head(mut s: State) {
+    let p = s.active
+    let i = s.tab_of(p)
+    let at = s.panes[p].tabs[i].cursor
+    if s.is_head(p, at) {
+        if at < s.cursor_was && at > 0 {
+            s.panes[p].tabs[i].cursor = at - 1
+        } else if at + 1 < s.panes[p].tabs[i].shown.len() {
+            s.panes[p].tabs[i].cursor = at + 1
+        }
+    }
+    s.cursor_was = s.panes[p].tabs[i].cursor
+}
+
+pub fn State.set_group(mut s: State, group: u32) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.group = group
+    for p in 0..s.panes.len() {
+        for t in 0..s.panes[p].tabs.len() {
+            s.panes[p].tabs[t].group = group
+            s.panes[p].tabs[t].heads = !s.grid()
+            s.panes[p].tabs[t].now = s.now
+            s.panes[p].tabs[t].arrange()
+        }
+    }
+    s.settle()
+}
+
+pub fn State.follow_sizes(mut s: State) needs { bloodyfiles.Win } {
+    let dir = s.panes[s.active].tabs[s.tab_of(s.active)].dir.clone()
+    let want = if s.sizes_on || s.usage { dir } else { "" }
+    if want != s.sized_dir {
+        s.sized_dir = want.clone()
+        s.sized = []
+        s.sized_done = false
+        let bytes = std.bytes.of_str(want)
+        bloodyfiles.Win.size_start(bytes.view_of())
+    }
+    if s.sized_dir.is_empty() || s.sized_done { return }
+    let finished = bloodyfiles.Win.size_done() == 1
+    let count = bloodyfiles.Win.size_count().to_u64()
+    for n in s.sized.len()..count {
+        let k = n.to_u32()
+        let name: Vec<u8> = []
+        for c in 0..bloodyfiles.Win.size_name_len(k) { name.push(bloodyfiles.Win.size_name_byte(k, c).to_u8()) }
+        s.sized.push(Sized { name: std.text.from_utf8_lossy(name.view_of()), bytes: bloodyfiles.Win.size_bytes(k), dir: bloodyfiles.Win.size_folder(k) == 1 })
+    }
+    s.sized_done = finished
+}
+
+pub struct Sized {
+    pub name: str
+    pub bytes: u64
+    pub dir: bool
+}
+
+pub fn State.folder_size(s: State, p: u64, name: str) -> str {
+    if !s.sizes_on || s.panes[p].tabs[s.tab_of(p)].dir != s.sized_dir { return "" }
+    for n in 0..s.sized.len() {
+        if s.sized[n].dir && s.sized[n].name == name { return format_size(s.sized[n].bytes) }
+    }
+    if s.sized_done { "" } else { "..." }
+}
+
+const MAP_MOST: u64 = 60
+const BIG_ROW: f32 = 24.0
+
+fn biggest_list(mut v: ui.View<Msg>, parts: Vec<Sized>, total: u64, w: f32, h: f32, root: str) needs { bloodyfiles.Win } {
+    let text = ink(mut v, TEXT, 12.0)
+    let dim = ink(mut v, SECOND, 11.0)
+    let row = v.style(ui.Style { hover_bg: .Some(paint(HOVER)), radius: 4.0 })
+    let fits = (h / BIG_ROW).to_u64()
+    v.col("big", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, gap: 0.0 }) { mut v =>
+        for n in 0..(if parts.len() < fits { parts.len() } else { fits }) {
+            let dir = parts[n].dir
+            let name = parts[n].name.clone()
+            let size = format_size(parts[n].bytes)
+            let share = if total == 0 { 0 } else { parts[n].bytes * 100 / total }
+            v.row_ix(n, ui.Box { h: .Fixed { pt: BIG_ROW }, gap: 6.0, align: .Center, style: row, pad: pad(6.0, 0.0, 6.0, 0.0) }) { mut v =>
+                icon(mut v, "i", if dir { Ico.Folder } else { Ico.File }, 13.0, SECOND)
+                v.text("n", one_line(mut v, name.clone(), w - 140.0, 12.0), text)
+                v.space()
+                v.text("s", size, text)
+                v.row("p", ui.Box { w: .Fixed { pt: 34.0 }, h: .Fill, align: .Center }) { mut v =>
+                    v.space()
+                    v.text("t", "$share%", dim)
+                }
+                if dir { v.on_click(.Go { dir: join_path(root, name) }) }
+            }
+        }
+    }
+}
+
+pub fn State.map_parts(s: State) -> Vec<Sized> {
+    let all: Vec<Sized> = []
+    for n in 0..s.sized.len() {
+        if s.sized[n].bytes > 0 { all.push(Sized { name: s.sized[n].name.clone(), bytes: s.sized[n].bytes, dir: s.sized[n].dir }) }
+    }
+    all.sort_by({ a, b => if a.bytes > b.bytes { Ordering.Less } else if a.bytes < b.bytes { Ordering.Greater } else { Ordering.Equal } })
+    if all.len() <= MAP_MOST { return all }
+    let rest: u64 = 0
+    for n in MAP_MOST..all.len() { rest += all[n].bytes }
+    let out: Vec<Sized> = []
+    for n in 0..MAP_MOST { out.push(Sized { name: all[n].name.clone(), bytes: all[n].bytes, dir: all[n].dir }) }
+    out.push(Sized { name: "${all.len() - MAP_MOST} smaller items", bytes: rest, dir: false })
+    out
+}
+
+/// One part of the map: the parts from `from` to `to` in a `w` by `h` box, halved by weight and
+/// cut across the longer side until each has a box of its own.
+fn map_box(mut v: ui.View<Msg>, parts: Vec<Sized>, from: u64, to: u64, w: f32, h: f32, root: str) needs { bloodyfiles.Win } {
+    if from >= to || w < 2.0 || h < 2.0 { return }
+    if to - from == 1 {
+        let dir = parts[from].dir
+        let shade: u32 = if dir { if from % 2 == 0 { PICKED } else { PILL } } else if from % 2 == 0 { FILL } else { HOVER }
+        let st = v.style(ui.Style { bg: .Some(paint(shade)), hover_bg: .Some(paint(BORDER)), border: .Some(paint(LINE)), border_w: 1.0, radius: 4.0 })
+        let text = ink(mut v, TEXT, 12.0)
+        let dim = ink(mut v, SECOND, 11.0)
+        let name = parts[from].name.clone()
+        let size = format_size(parts[from].bytes)
+        v.col_ix(from, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: st, pad: pad(6.0, 4.0, 4.0, 2.0) }) { mut v =>
+            if w > 50.0 && h > 22.0 {
+                v.text("n", one_line(mut v, name.clone(), w - 14.0, 12.0), text)
+                if h > 40.0 { v.text("s", size.clone(), dim) }
+            }
+            if dir { v.on_click(.Go { dir: join_path(root, name) }) }
+        }
+        return
+    }
+    let total: u64 = 0
+    for n in from..to { total += parts[n].bytes }
+    let mid = from + 1
+    let first = parts[from].bytes
+    while mid < to - 1 && (first + parts[mid].bytes) * 2 <= total {
+        first += parts[mid].bytes
+        mid += 1
+    }
+    let part = first.to_f32() / total.to_f32()
+    if w >= h {
+        v.row_at("h", from * 1000 + to, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+            map_box(mut v, parts, from, mid, w * part, h, root)
+            map_box(mut v, parts, mid, to, w - w * part, h, root)
+        }
+    } else {
+        v.col_at("v", from * 1000 + to, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+            map_box(mut v, parts, from, mid, w, h * part, root)
+            map_box(mut v, parts, mid, to, w, h - h * part, root)
+        }
+    }
+}
+
+pub fn usage_page(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let size = v.vp()
+    let w = size.w - (if s.sidebar_on { 232.0 } else { 8.0 }) - 30.0
+    let h = size.h - 150.0
+    let parts = s.map_parts()
+    let total: u64 = 0
+    for n in 0..parts.len() { total += parts[n].bytes }
+    let head = ink(mut v, TEXT, 14.0)
+    let note = ink(mut v, SECOND, 12.0)
+    let button = v.style(ui.Style { border: .Some(paint(BORDER)), border_w: 1.0, hover_bg: .Some(paint(HOVER)), radius: 6.0 })
+    let sheet = v.style(ui.Style { bg: .Some(surface(s, CARD)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    v.col("usage", ui.Box { w: .Fill, h: .Fill, style: sheet, pad: ui.Insets.all(10.0), gap: 8.0 }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 28.0 }, gap: 12.0, align: .Center }) { mut v =>
+            v.text("t", "What takes up ${base_name(s.sized_dir)}", head)
+            v.text("n", if s.sized_done { format_size(total) } else { "${format_size(total)} so far..." }, note)
+            v.space()
+            v.row("twins", ui.Box { w: .Fixed { pt: 110.0 }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: button }) { mut v =>
+                v.text("t", "Duplicates", head)
+                v.on_click(.FindTwins)
+            }
+            v.row("close", ui.Box { w: .Fixed { pt: 64.0 }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: button }) { mut v =>
+                v.text("t", "Close", head)
+                v.on_click(.ToggleUsage)
+            }
+        }
+        let side: f32 = if w > 520.0 { 260.0 } else { 0.0 }
+        v.row("body", ui.Box { h: .Fixed { pt: h }, gap: 8.0 }) { mut v =>
+            if side > 0.0 { biggest_list(mut v, s.map_parts(), total, side, h, s.sized_dir.clone()) }
+            map_box(mut v, parts, 0, parts.len(), if side > 0.0 { w - side - 8.0 } else { w }, h, s.sized_dir.clone())
+        }
+    }
+}

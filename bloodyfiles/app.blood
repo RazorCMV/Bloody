@@ -1,0 +1,2137 @@
+namespace bloodyfiles
+
+const PREVIEW_LIMIT: u64 = 262_144
+
+pub struct Tab {
+    pub dir: str
+    pub items: Vec<Item> = []
+    pub shown: Vec<u64> = []
+    pub filter: str = ""
+    pub hide_hidden: bool = false
+    pub hide_dots: bool = false
+    pub spec: SortSpec = SortSpec {}
+    pub cursor: u64 = 0
+    pub top: u64 = 0
+    pub back: Vec<str> = []
+    pub forward: Vec<str> = []
+    pub stamp: u64 = 0
+    pub search: u64 = 0
+    pub name: str = ""
+    pub pinned: bool = false
+    pub off: f32 = 0.0
+    /// The cursor was put where it is by a click or a key, so a Ctrl click keeps that item too.
+    pub chosen: bool = false
+    pub picking: bool = false
+    pub group: u32 = 0
+    pub heads: bool = true
+    pub now: i64 = 0
+    pub media_only: bool = false
+}
+
+pub struct Pane {
+    pub tabs: Vec<Tab>
+    pub tab: u64 = 0
+}
+
+@derive(Copy, Eq)
+pub enum Prompt {
+    None
+    Rename
+    NewFolder
+    Bulk
+    TabName
+    SessionName
+    SessionRename
+}
+
+pub struct Pin {
+    pub name: str
+    pub dir: str
+    pub icon: Ico
+    pub added: bool = false
+}
+
+@derive(Copy, Eq)
+pub enum Act {
+    Open
+    OpenNotes
+    OpenTab
+    Cut
+    Copy
+    Paste
+    CopyPath
+    Rename
+    Delete
+    NewFolder
+    Refresh
+    SortName
+    SortDate
+    SortType
+    SortSize
+    Properties
+    More
+    Share
+    Terminal
+    NewFile
+    SelectAll
+    Details
+    Sidebar
+    TwoPanes
+    SwapPanels
+    Hidden
+    Undo
+    Redo
+    ComparePanes
+    Extract
+    Compress
+    ConvertMenu
+    Flatten
+    Duplicates
+    EditAddons
+    PickLanguage
+    FindNames
+    FindInside
+    QuickSearch
+    ShelfAdd
+    TagMenu
+    CheckUpdates
+    TagRed
+    TagOrange
+    TagGreen
+    TagBlue
+    TagPurple
+    TagNone
+    GroupNone
+    GroupType
+    GroupDate
+    GroupSize
+    FolderSizes
+    DiskMap
+    CopyAcross
+    MoveAcross
+    Pin
+    Unpin
+    ViewList
+    ViewGrid
+    ViewColumns
+    ViewPhotos
+    Duplicate
+    TabRename
+    TabPin
+    CloseOthers
+    SaveSession
+    SessionOpen
+    SessionAdd
+    SessionReplace
+    SessionShow
+    SessionRename
+    SessionDelete
+}
+
+@derive(Copy, Eq)
+pub enum MenuKind {
+    Item
+    Folder
+    New
+    Sort
+    View
+    Tags
+    Convert
+    Shell
+    Tab
+    Session
+}
+
+pub struct Menu {
+    pub x: f32
+    pub y: f32
+    pub kind: MenuKind
+}
+
+pub struct ShellRow {
+    pub text: str
+    pub flags: u32
+    pub icon: ui.ImageId
+}
+
+pub struct Press {
+    pub pane: u64
+    pub row: u64
+    pub x: f32
+    pub y: f32
+}
+
+pub struct State {
+    pub glide: f32 = 0.0
+    pub glide_pane: u64 = 0
+    pub gliding: bool = false
+    pub glide_dir: str = ""
+    pub tearing: bool = false
+    pub trail_wheel: f32 = 0.0
+    pub trail_rev: u64 = 0
+    pub anim: str = ""
+    pub tool_job: u32 = 0
+    pub tool_from: str = ""
+    pub tool_to: str = ""
+    pub arc_roots: Map<str, str> = Map.new()
+    pub arcs: Vec<Arc> = []
+    pub arc_opening: str = ""
+    pub arc_looked: u64 = 0
+    pub run: u64 = 0
+    pub listing: str = ""
+    pub group: u32 = 0
+    pub cursor_was: u64 = 0
+    pub sizes_on: bool = false
+    pub usage: bool = false
+    pub addons: Vec<Addon> = []
+    pub converting: bool = false
+    pub flattening: bool = false
+    pub update_seen: u32 = 0
+    pub update_asked: bool = false
+    pub song: str = ""
+    pub song_for: str = ""
+    pub found_mode: u32 = 0
+    pub twin_dir: str = ""
+    pub found_tag: u32 = 0
+    pub found_text: str = ""
+    pub found_ran: str = ""
+    pub found_rows: Vec<Found> = []
+    pub found_top: u64 = 0
+    pub found_at: u64 = 0
+    pub found_busy: bool = false
+    pub found_indexing: bool = false
+    pub shelf: Vec<str> = []
+    pub tags: Vec<Tagged> = []
+    pub sized_dir: str = ""
+    pub sized: Vec<Sized> = []
+    pub sized_done: bool = false
+    pub listing_for: str = ""
+    pub listing_waits: bool = false
+    pub anim_frame: u32 = 0
+    pub anim_count: u32 = 0
+    pub anim_since: u64 = 0
+    pub anim_shown: u64 = 0
+    pub anim_image: ui.ImageId = ui.ImageId.none()
+    pub row_held: Option<u64> = .None
+    pub menu: Option<Menu> = .None
+    pub look: bool = false
+    pub tab_at: u64 = 0
+    pub session_at: u64 = 0
+    pub session_open: Option<u64> = .None
+    pub sessions: Vec<Session> = []
+    pub trail: Vec<Trail> = []
+    pub trail_for: str = ""
+    pub prefs: Prefs = Prefs {}
+    pub config: str = ""
+    pub settings_open: bool = false
+    pub settings_tab: u64 = 0
+    pub shell: Vec<ShellRow> = []
+    pub shell_gen: u64 = 0
+    pub shell_uploaded: u64 = 0
+    pub shell_scroll: u64 = 0
+    pub shell_depth: u64 = 0
+    pub asked: Map<str, bool> = Map.new()
+    pub jobs: Vec<str> = []
+    pub waiting: u32 = 0
+    pub owed: bool = false
+    pub probed: Map<str, bool> = Map.new()
+    pub shell_images: Vec<ui.ImageId> = []
+    pub uploaded: Vec<str> = []
+    pub sizes: Map<str, u64> = Map.new()
+    pub glass_applied: u32 = 999
+    pub icons_theme: u32 = 0
+    pub media: str = ""
+    pub media_playing: bool = false
+    pub media_next: str = ""
+    pub media_since: u64 = 0
+    pub scrolled: u64 = 0
+    pub media_pos: u32 = 0
+    pub media_len: u32 = 0
+    pub wheel: f32 = 0.0
+    pub show_hidden: bool = true
+    pub press: Option<Press> = .None
+    pub icons: Map<str, ui.ImageId> = Map.new()
+    pub pinned: Vec<Pin> = []
+    pub shell_path: str = ""
+    pub drives: Vec<str> = []
+    pub sidebar_on: bool = true
+    pub editing_path: bool = false
+    pub filtering: bool = false
+    pub typed: str = ""
+    pub typed_at: u64 = 0
+    pub tab_held: Option<u64> = .None
+    pub now: i64 = 0
+    pub panes: Vec<Pane> = []
+    pub active: u64 = 0
+    pub dual: bool = false
+    pub grab: Grab = .None
+    pub grab_x: f32 = 0.0
+    pub grab_from: f32 = 0.0
+    pub grab_moved: bool = false
+    pub preview_on: bool = true
+    pub preview: str = ""
+    pub path_text: str = ""
+    pub path_box: ui.TextField = ui.TextField {}
+    pub path_anchor: Option<u64> = .None
+    pub prompt: Prompt = .None
+    pub prompt_text: str = ""
+    pub clipboard: str = ""
+    pub cut: bool = false
+    pub note: str = ""
+    pub failures: u32 = 0
+    pub busy: str = ""
+    pub done: f32 = -1.0
+    pub polls: u32 = 0
+    pub home: str = ""
+    pub undo: Vec<str> = []
+    pub undoing: bool = false
+    pub redo: Vec<str> = []
+    pub redoing: bool = false
+    pub copy_held: bool = false
+    pub reverting: str = ""
+    pub deleted: str = ""
+    pub bulk_paths: Vec<str> = []
+    pub bulk_dirs: Vec<bool> = []
+    pub bulk_new: Vec<str> = []
+    pub bulk_problem: str = ""
+    pub bulk_find: str = ""
+    pub bulk_replace: str = ""
+    pub bulk_template: str = ""
+    pub bulk_case: u32 = 0
+    pub deep: bool = false
+    pub search_id: u64 = 0
+    pub searching: bool = false
+}
+
+pub enum Msg {
+    TabWatch
+    Click { pane: u64, row: u64, count: u32, ctrl: bool, shift: bool }
+    Scroll { pane: u64, rows: i64 }
+    Cursor { rows: i64, page: u64 }
+    Activate
+    Up
+    Back
+    Forward
+    Refresh
+    Go { dir: str }
+    PathEdited { change: ui.FieldChange }
+    PathPress { at: u64 }
+    PathDrag { at: u64 }
+    PathRelease
+    FilterTyped { text: str }
+    PromptTyped { text: str }
+    Submit
+    Cancel
+    Sort { pane: u64, key: SortKey }
+    TwinsRecycle
+    ConvertTo { format: u32 }
+    FindTwins
+    SwitchPane
+    Focus { pane: u64 }
+    GrabSplit { x: f32 }
+    GrabWidth { key: SortKey, x: f32 }
+    GrabHead { pane: u64, key: SortKey, x: f32 }
+    DragTick
+    StopCopy
+    PauseCopy
+    ToggleDual
+    TogglePreview
+    NewTab
+    CloseTab
+    PickTab { pane: u64, tab: u64 }
+    Mark
+    MarkAll
+    StartRename
+    StartNewFolder
+    Copy
+    Cut
+    Paste
+    ToOther { take: bool }
+    Delete
+    Poll
+    Down { pane: u64, row: u64, x: f32, y: f32, count: u32, ctrl: bool, shift: bool }
+    Moved { x: f32, y: f32 }
+    Release
+    RowMenu { pane: u64, row: u64, x: f32, y: f32 }
+    Unpin { index: u64 }
+    TypeJump { text: str }
+    TabDown { tab: u64 }
+    TabOver { x: f32 }
+    TabUp
+    TabMenu { tab: u64, x: f32, y: f32 }
+    Look
+    Duplicate
+    OpenSession { index: u64 }
+    DropSession { index: u64 }
+    SessionMenu { index: u64, x: f32, y: f32 }
+    AddToSession { index: u64 }
+    FromSession { index: u64, tab: u64 }
+    FolderMenu { pane: u64, x: f32, y: f32 }
+    CloseMenu
+    Pick { act: Act }
+    DropPoll
+    OpenMenu { kind: MenuKind, x: f32, y: f32 }
+    MenuRight { x: f32, y: f32 }
+    Wheel { pane: u64, dy: f32, page: u64 }
+    ScrollTo { pane: u64, at: f32, page: u64 }
+    Ignore
+    Glide
+    AnimTick
+    ToggleUsage
+    RunAddon { index: u64 }
+    FoundShow { mode: u32, tag: u32 }
+    FoundTyped { text: str }
+    FoundOpen { row: u64, reveal: bool }
+    FoundRemove { row: u64 }
+    FoundEnter
+    FoundClose
+    FoundMove { by: i64, page: u64 }
+    FoundScroll { dy: f32 }
+    ShelfCopy
+    ShelfMove
+    Redo
+    ComparePanes
+    TrailScroll { column: u64, dy: f32 }
+    TrailTo { column: u64, at: f32 }
+    SessionHold { index: u64, tab: u64 }
+    SessionOver { index: u64, tab: u64 }
+    SessionRelease
+    ShareSelected
+    ShowProperties
+    ToggleSidebar
+    EditPath
+    ShowFilter
+    CycleSort
+    CloseTabAt { tab: u64 }
+    OpenBin
+    OpenSettings
+    CloseSettings
+    SettingsTab { tab: u64 }
+    SettingsScroll { dy: f32 }
+    SettingsTo { at: f32 }
+    ResetSettings
+    OpenConfig
+    Set { opt: Opt, value: u32 }
+    ShellPick { index: u64 }
+    ShellBack
+    ShellScroll { dy: f32 }
+    MediaToggle
+    MediaSeek { at: f32 }
+    Undo
+    BulkText { which: u32, text: str }
+    BulkCase { case: u32 }
+    ToggleDeep
+    SearchPoll
+}
+
+pub fn State.tab_of(s: State, pane: u64) -> u64 { s.panes[pane].tab }
+
+fn list_folder(dir: str) -> (Vec<Item>, bool) needs { bloodyfiles.Win } {
+    let items: Vec<Item> = []
+    let bytes = std.bytes.of_str(dir)
+    let count = bloodyfiles.Win.list(bytes.view_of())
+    if count == 4294967295 { return (items, false) }
+    let blob: Vec<u8> = []
+    for n in 0..bloodyfiles.Win.names_len() { blob.push(bloodyfiles.Win.names_byte(n).to_u8()) }
+    let all = std.text.from_utf8_lossy(blob.view_of())
+    let k: u32 = 0
+    for name in all.split("/") {
+        if k >= count { break }
+        let attr = bloodyfiles.Win.entry_attr(k)
+        let folder = attr & 0x10 != 0
+        items.push(Item {
+            name: name.clone(), dir: folder, hidden: attr & 0x2 != 0
+            size: if folder { 0 } else { bloodyfiles.Win.entry_size(k) }
+            modified: bloodyfiles.Win.entry_time(k)
+        })
+        k += 1
+    }
+    (items, true)
+}
+
+fn drive_items() -> Vec<Item> needs { bloodyfiles.Win } {
+    let bits = bloodyfiles.Win.drives()
+    let out: Vec<Item> = []
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    for i in 0..26u64 {
+        if (bits >> i.to_u32()) & 1 == 1 {
+            let letter = letters[i..i + 1].clone()
+            out.push(Item { name: "$letter:\\", dir: true })
+        }
+    }
+    out
+}
+
+pub fn Tab.arrange(mut t: Tab) {
+    let at = if t.cursor < t.shown.len() { t.items[t.shown[t.cursor]].name.clone() } else { "" }
+    let spec = t.spec
+    let group = if t.dir.is_empty() || t.search != 0 { 0 } else { t.group }
+    let now = t.now
+    let files: Vec<Item> = []
+    let old = std.mem.replace(mut t.items, [])
+    for it in move old {
+        if !it.head { files.push(move it) }
+    }
+    t.items = move files
+    if !t.dir.is_empty() {
+        t.items.sort_by({ a, b => if group == 0 { compare(a, b, spec) } else { group_order(a, b, group, now, spec) } })
+    }
+    t.shown.clear()
+    let under = ""
+    let count = t.items.len()
+    for i in 0..count {
+        if t.hide_hidden && t.items[i].hidden { continue }
+        if t.hide_dots && t.items[i].name.starts_with(".") { continue }
+        if t.media_only && !t.items[i].dir && kind_of(t.items[i].name) != .Image && kind_of(t.items[i].name) != .Video { continue }
+        if t.search != 0 || matches(t.items[i].name, t.filter) {
+            if group != 0 && t.heads {
+                let (_, label) = group_of(t.items[i], group, now)
+                if label != under {
+                    under = label.clone()
+                    t.items.push(Item { name: move label, dir: false, head: true })
+                    t.shown.push(t.items.len() - 1)
+                }
+            }
+            t.shown.push(i)
+        }
+    }
+    t.cursor = if t.shown.len() > 1 && t.items[t.shown[0]].head { 1 } else { 0 }
+    for row in 0..t.shown.len() {
+        if t.items[t.shown[row]].name == at { t.cursor = row }
+    }
+    if t.top >= t.shown.len() { t.top = 0 }
+}
+
+pub fn Tab.load(mut t: Tab) -> str needs { std.sys.Fs, bloodyfiles.Win } {
+    let marked: Set<str> = Set.new()
+    for it in t.items {
+        if it.marked { let _ = marked.insert(it.name.clone()) }
+    }
+    let at = if t.cursor < t.shown.len() { t.items[t.shown[t.cursor]].name.clone() } else { "" }
+    if t.search != 0 {
+        t.stamp = dir_stamp(t.dir)
+        return ""
+    }
+    let items: Vec<Item> = []
+    let problem = ""
+    if t.dir.is_empty() {
+        items = drive_items()
+    } else {
+        let (found, ok) = list_folder(t.dir)
+        if ok {
+            for item in found {
+                let it = Item { name: item.name.clone(), dir: item.dir, hidden: item.hidden, size: item.size, modified: item.modified, marked: marked.contains(item.name) }
+                items.push(move it)
+            }
+        } else {
+            problem = "Windows would not open this folder"
+        }
+    }
+    t.items = move items
+    t.stamp = dir_stamp(t.dir)
+    t.shown.clear()
+    t.cursor = 0
+    t.arrange()
+    if t.top >= t.shown.len() { t.top = if t.shown.is_empty() { 0 } else { t.shown.len() - 1 } }
+    for row in 0..t.shown.len() {
+        if t.items[t.shown[row]].name == at { t.cursor = row }
+    }
+    problem
+}
+
+pub fn any_marked(t: Tab) -> bool {
+    for it in t.items {
+        if it.marked { return true }
+    }
+    false
+}
+
+/// Changes when something is added to, removed from or renamed in the folder. Network folders
+/// are left alone: asking them could hold up the window.
+fn dir_stamp(dir: str) -> u64 needs { bloodyfiles.Win } {
+    if dir.is_empty() || dir.starts_with("\\\\") { return 0 }
+    let bytes = std.bytes.of_str(dir)
+    bloodyfiles.Win.dir_stamp(bytes.view_of())
+}
+
+fn State.follow_folders(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.prompt != .None || s.editing_path || s.menu is .Some(_) || s.press is .Some(_) || bloodyfiles.Win.pending() > 0 { return }
+    let changed = false
+    for p in 0..s.panes.len() {
+        if p == 1 && !s.dual { continue }
+        let i = s.tab_of(p)
+        if dir_stamp(s.panes[p].tabs[i].dir) != s.panes[p].tabs[i].stamp {
+            let _ = s.panes[p].tabs[i].load()
+            changed = true
+        }
+    }
+    if changed { s.settle() }
+}
+
+fn State.share_clipboard(s: State) needs { bloodyfiles.Win } {
+    if s.config.is_empty() || s.clipboard.is_empty() { return }
+    let bytes = std.bytes.of_str(s.clipboard)
+    bloodyfiles.Win.clip_files(bytes.view_of(), if s.cut { 1 } else { 0 })
+}
+
+fn State.read_clipboard(mut s: State) needs { bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    let kind = bloodyfiles.Win.clip_take()
+    if kind == 0 { return }
+    let bytes: Vec<u8> = []
+    for n in 0..bloodyfiles.Win.drop_len() { bytes.push(bloodyfiles.Win.drop_byte(n).to_u8()) }
+    s.clipboard = std.text.from_utf8_lossy(bytes.view_of())
+    s.cut = kind == 2
+}
+
+fn copy_outcome() -> str needs { bloodyfiles.Win } {
+    let errors = bloodyfiles.Win.copy_errors()
+    if errors > 0 {
+        let bytes: Vec<u8> = []
+        for i in 0..bloodyfiles.Win.copy_error_len() { bytes.push(bloodyfiles.Win.copy_error_byte(i).to_u8()) }
+        let first = std.text.from_utf8_lossy(bytes.view_of())
+        return "$errors not copied. $first"
+    }
+    if bloodyfiles.Win.copy_stopped() == 1 { "Stopped" } else { "Done" }
+}
+
+fn State.watch_copy(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.polls += 1
+    if s.polls % 20 == 0 && s.prompt == .None && !s.editing_path && s.menu is .None && s.press is .None { s.reload_all() }
+    let total = bloodyfiles.Win.copy_count()
+    if total == 0 { return }
+    let done = bloodyfiles.Win.copy_files()
+    let bytes = bloodyfiles.Win.copy_bytes()
+    let all = bloodyfiles.Win.copy_total()
+    let counting = bloodyfiles.Win.copy_scanning() == 1
+    let ms = bloodyfiles.Win.copy_ms()
+    let line = "$done of $total"
+    if counting { line.push("+") }
+    if all > 0 {
+        line.push("   ${format_size(bytes)} of ${format_size(all)}")
+        if ms > 500 { line.push("   ${format_size(bytes * 1000 / ms)}/s") }
+    }
+    s.busy = line
+    s.done = if counting { -1.0 } else if all > 0 { bytes.to_f32() / all.to_f32() } else { done.to_f32() / total.to_f32() }
+}
+
+pub fn Tab.go(mut t: Tab, dir: str, keep: bool) -> str needs { std.sys.Fs, bloodyfiles.Win } {
+    if keep && dir != t.dir {
+        t.back.push(t.dir.clone())
+        t.forward.clear()
+    }
+    t.dir = dir.clone()
+    t.search = 0
+    t.items.clear()
+    t.shown.clear()
+    t.filter = ""
+    t.cursor = 0
+    t.top = 0
+    t.off = 0.0
+    t.chosen = false
+    t.picking = false
+    t.load()
+}
+
+pub fn Tab.current_path(t: Tab) -> Option<str> {
+    if t.cursor >= t.shown.len() || t.items[t.shown[t.cursor]].head { return .None }
+    .Some(join_path(t.dir, t.items[t.shown[t.cursor]].name))
+}
+
+pub fn Tab.selection(t: Tab) -> str {
+    if t.dir.is_empty() { return "" }
+    let paths: Vec<str> = []
+    for i in t.shown {
+        if t.items[i].marked && !t.items[i].head { paths.push(join_path(t.dir, t.items[i].name)) }
+    }
+    if paths.is_empty() {
+        if t.current_path() is .Some(p) { paths.push(move p) }
+    }
+    std.text.join(paths, "\n")
+}
+
+fn read_preview(t: Tab) -> str needs { std.sys.Fs } {
+    if t.cursor >= t.shown.len() || t.dir.is_empty() { return "" }
+    if t.items[t.shown[t.cursor]].head { return "" }
+    if t.items[t.shown[t.cursor]].dir { return "Folder" }
+    if kind_of(t.items[t.shown[t.cursor]].name) != .Other { return "" }
+    let size = t.items[t.shown[t.cursor]].size
+    if is_archive(t.items[t.shown[t.cursor]].name) { return "" }
+    if size > PREVIEW_LIMIT { return "Too large to preview" }
+    let path = join_path(t.dir, t.items[t.shown[t.cursor]].name)
+    try {
+        let text = std.sys.Fs.read_text(path)?
+        if text.contains("\0") { return "Binary file" }
+        text
+    } catch {
+        std.sys.IoError { .. } => "Cannot read this file"
+        std.Malformed { .. } => "Binary file"
+    }
+}
+
+pub fn State.start(home: str) -> State needs { std.sys.Fs, bloodyfiles.Win } {
+    let s = State { home: home.clone() }
+    for _ in 0..2 {
+        let t = Tab { dir: home.clone() }
+        let _ = t.load()
+        let tabs: Vec<Tab> = []
+        tabs.push(move t)
+        s.panes.push(Pane { tabs: move tabs })
+    }
+    for name in ["Desktop", "Downloads", "Documents", "Pictures", "Music", "Videos"] {
+        let dir = join_path(home, name)
+        let there = false
+        try { there = std.sys.Fs.stat(dir)?.kind == .Dir } catch { std.sys.IoError { .. } => {} }
+        let glyph: Ico = match name {
+            "Desktop" => .Monitor
+            "Downloads" => .Download
+            "Documents" => .FileText
+            "Pictures" => .Image
+            "Music" => .Music
+            _ => .Video
+        }
+        if there { s.pinned.push(Pin { name: name.clone(), dir: move dir, icon: glyph }) }
+    }
+    for d in drive_items() { s.drives.push(d.name.clone()) }
+    s.settle()
+    s
+}
+
+fn prepare_shell(path: str) needs { bloodyfiles.Win } {
+    if path.is_empty() { return }
+    let bytes = std.bytes.of_str(path)
+    bloodyfiles.Win.shell_prepare(bytes.view_of())
+}
+
+pub const FIXED_PINS: u64 = 6
+
+pub fn State.is_pinned(s: State, path: str) -> bool {
+    for n in 0..s.pinned.len() {
+        if s.pinned[n].dir == path { return true }
+    }
+    false
+}
+
+pub fn State.can_unpin(s: State, path: str) -> bool {
+    for n in 0..s.pinned.len() {
+        if s.pinned[n].dir == path { return s.pinned[n].added }
+    }
+    false
+}
+
+fn folder_name(path: str) -> str {
+    let cut: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '\\' && i + 1 < path.len() { cut = i + 1 }
+    }
+    path[cut..path.len()].clone()
+}
+
+pub fn State.pin(mut s: State, path: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let there = false
+    try { there = std.sys.Fs.stat(path)?.kind == .Dir } catch { std.sys.IoError { .. } => {} }
+    if !there {
+        s.note = "Only folders can be pinned"
+        return
+    }
+    s.prefs.show_pinned = 1
+    if s.is_pinned(path) { return }
+    s.pinned.push(Pin { name: folder_name(path), dir: path.clone(), icon: .Folder, added: true })
+    s.save_pins()
+}
+
+pub fn State.unpin(mut s: State, path: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    if !s.can_unpin(path) { return }
+    let old = std.mem.replace(mut s.pinned, [])
+    for pin in move old {
+        if !(pin.added && pin.dir == path) { s.pinned.push(move pin) }
+    }
+    s.save_pins()
+}
+
+fn State.save_pins(s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    let text = ""
+    for n in 0..s.pinned.len() {
+        if s.pinned[n].added {
+            text.push(s.pinned[n].dir)
+            text.push("\n")
+        }
+    }
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        put_file(join_path(s.config, "pins.txt"), text)
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn State.load_pins(mut s: State) needs { std.sys.Fs } {
+    if s.config.is_empty() { return }
+    let text = ""
+    try { text = std.sys.Fs.read_text(join_path(s.config, "pins.txt"))?.clone() } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    for line in text.split("\n") {
+        let dir = line.trim().clone()
+        if !dir.is_empty() && !s.is_pinned(dir) { s.pinned.push(Pin { name: folder_name(dir), dir: move dir, icon: .Folder, added: true }) }
+    }
+}
+
+pub fn State.open_at(mut s: State, dir: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    for p in 0..s.panes.len() {
+        let i = s.tab_of(p)
+        let _ = s.panes[p].tabs[i].go(dir, false)
+    }
+    s.settle()
+}
+
+fn State.settle(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.now = bloodyfiles.Win.now()
+    s.skip_head()
+    let p = s.active
+    let i = s.tab_of(p)
+    if !s.editing_path { s.path_text = s.panes[p].tabs[i].dir.clone() }
+    s.preview = if s.preview_on || s.look { read_preview(s.panes[p].tabs[i]) } else { "" }
+    let at = s.panes[p].tabs[i].cursor
+    if (s.preview_on || s.look) && !s.panes[p].tabs[i].dir.is_empty() && at < s.panes[p].tabs[i].shown.len() {
+        let k = s.panes[p].tabs[i].shown[at]
+        if !s.panes[p].tabs[i].items[k].dir && is_archive(s.panes[p].tabs[i].items[k].name) {
+            s.preview = s.list_archive(join_path(s.panes[p].tabs[i].dir, s.panes[p].tabs[i].items[k].name))
+        }
+    }
+    s.read_song()
+    s.read_trail()
+}
+
+fn State.read_song(mut s: State) needs { bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let at = s.panes[p].tabs[i].cursor
+    let path = ""
+    if (s.preview_on || s.look) && at < s.panes[p].tabs[i].shown.len() {
+        let k = s.panes[p].tabs[i].shown[at]
+        if !s.panes[p].tabs[i].items[k].dir && kind_of(s.panes[p].tabs[i].items[k].name) == .Audio { path = join_path(s.panes[p].tabs[i].dir, s.panes[p].tabs[i].items[k].name) }
+    }
+    if path == s.song_for { return }
+    s.song_for = path.clone()
+    s.song = ""
+    if path.is_empty() { return }
+    let bytes = std.bytes.of_str(path)
+    let count = bloodyfiles.Win.song(bytes.view_of())
+    let out: Vec<u8> = []
+    for n in 0..count { out.push(bloodyfiles.Win.song_byte(n).to_u8()) }
+    s.song = std.text.from_utf8_lossy(out.view_of())
+}
+
+fn State.go(mut s: State, dir: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    s.note = s.panes[p].tabs[i].go(dir, true)
+    s.settle()
+    if s.panes[p].tabs[i].pinned { s.save_tabs() }
+    if s.prefs.start_last == 1 { s.save() }
+}
+
+pub fn State.row_h(s: State) -> f32 {
+    if s.prefs.density == 0 { 26.0 } else if s.prefs.density == 2 { 36.0 } else { 30.0 }
+}
+
+pub fn State.details_w(s: State) -> f32 {
+    if s.prefs.details_size == 1 { 340.0 } else if s.prefs.details_size == 2 { 440.0 } else { 260.0 }
+}
+
+fn State.apply_prefs(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.show_hidden = s.prefs.hidden == 1
+    s.sidebar_on = s.prefs.sidebar == 1
+    s.preview_on = s.prefs.details == 1
+    s.dual = s.prefs.dual == 1
+    if !s.dual { s.active = 0 }
+    bloodyfiles.Win.copy_conflicts(s.prefs.conflict)
+    bloodyfiles.Win.quick_hotkey(s.prefs.quick_key)
+    bloodyfiles.Win.lang_set(s.prefs.language)
+    bloodyfiles.Win.copy_options(s.prefs.verify, if s.prefs.speed == 1 { 10 } else if s.prefs.speed == 2 { 50 } else if s.prefs.speed == 3 { 200 } else { 0 })
+    bloodyfiles.Win.theme(s.prefs.theme)
+    let key: SortKey = if s.prefs.sort_key == 1 { .Modified } else if s.prefs.sort_key == 2 { .Type } else if s.prefs.sort_key == 3 { .Size } else { .Name }
+    let spec = SortSpec { key, desc: s.prefs.sort_desc == 1, mixed: s.prefs.folders_first == 0 }
+    for q in 0..s.panes.len() {
+        for t in 0..s.panes[q].tabs.len() {
+            s.panes[q].tabs[t].hide_hidden = !s.show_hidden
+            s.panes[q].tabs[t].spec = spec
+            s.panes[q].tabs[t].hide_dots = s.prefs.dot_files == 0
+            s.panes[q].tabs[t].media_only = s.prefs.view == 3
+            s.panes[q].tabs[t].group = s.group
+            s.panes[q].tabs[t].heads = !s.grid()
+            s.panes[q].tabs[t].arrange()
+        }
+    }
+    s.settle()
+}
+
+pub fn State.load_prefs(mut s: State, dir: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.config = dir.clone()
+    bloodyfiles.Win.save_wait()
+    s.load_pins()
+    s.load_marks()
+    s.load_addons()
+    let last = ""
+    try { s.prefs.parse(std.sys.Fs.read_text(join_path(dir, "settings.ini"))?) } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    try { last = std.sys.Fs.read_text(join_path(dir, "last.txt"))?.trim().clone() } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    s.apply_prefs()
+    s.load_tabs()
+    if s.prefs.start_last == 1 && !last.is_empty() {
+        let there = false
+        try { there = std.sys.Fs.stat(last)?.kind == .Dir } catch { std.sys.IoError { .. } => {} }
+        if there { s.open_at(last) }
+    }
+}
+
+fn State.save_as_is(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        put_file(join_path(s.config, "settings.ini"), s.prefs.text())
+    } catch {
+        std.sys.IoError { .. } => s.note = "The settings could not be saved"
+    }
+}
+
+fn State.save(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.config.is_empty() { return }
+    s.prefs.hidden = if s.show_hidden { 1 } else { 0 }
+    s.prefs.sidebar = if s.sidebar_on { 1 } else { 0 }
+    s.prefs.details = if s.preview_on { 1 } else { 0 }
+    s.prefs.dual = if s.dual { 1 } else { 0 }
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        put_file(join_path(s.config, "settings.ini"), s.prefs.text())
+        put_file(join_path(s.config, "last.txt"), s.panes[s.active].tabs[s.tab_of(s.active)].dir)
+    } catch {
+        std.sys.IoError { .. } => s.note = "The settings could not be saved"
+    }
+}
+
+fn State.read_shell(mut s: State, count: u32) needs { bloodyfiles.Win } {
+    let out: Vec<ShellRow> = []
+    for i in 0..count {
+        let bytes: Vec<u8> = []
+        for k in 0..bloodyfiles.Win.row_len(i) { bytes.push(bloodyfiles.Win.row_byte(i, k).to_u8()) }
+        out.push(ShellRow { text: std.text.from_utf8_lossy(bytes.view_of()), flags: bloodyfiles.Win.row_flags(i), icon: ui.ImageId.none() })
+    }
+    s.shell = move out
+    s.shell_scroll = 0
+    s.shell_gen += 1
+}
+
+fn State.reload_all(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    for p in 0..s.panes.len() {
+        let i = s.tab_of(p)
+        let _ = s.panes[p].tabs[i].load()
+    }
+    s.settle()
+}
+
+fn State.transfer(mut s: State, kind: u32, from: str, to: str, mut cmds: ui.Cmds<Msg>) -> bool needs { bloodyfiles.Win } {
+    if from.is_empty() { return false }
+    if kind != 3 && to.is_empty() {
+        s.note = "Open a folder first"
+        return false
+    }
+    let same = false
+    for path in from.split("\n") {
+        if parent_path(path) == to { same = true }
+    }
+    if kind == 2 && same {
+        s.note = "Those items are already here"
+        return false
+    }
+    let source = std.bytes.of_str(from)
+    let dest = std.bytes.of_str(to)
+    if bloodyfiles.Win.transfer(kind, source.view_of(), dest.view_of()) != 0 {
+        s.note = "Windows could not start that operation"
+        return false
+    }
+    if kind == 3 {
+        if !s.deleted.is_empty() { s.deleted.push("\n") }
+        s.deleted.push(from)
+    }
+    s.note = "Working..."
+    s.done = -1.0
+    cmds.after(std.time.millis(100), Msg.Poll)
+    true
+}
+
+pub fn State.shape(s: State, w: f32, h: f32) -> Shape {
+    Shape {
+        w, h
+        tabs: s.panes[s.active].tabs.len()
+        sidebar: s.sidebar_on
+        pins: s.pinned.len()
+        drives: s.drives.len()
+        pinned_on: s.prefs.show_pinned == 1
+        drives_on: s.prefs.show_drives == 1
+        bin_on: s.prefs.show_bin == 1
+        status_on: s.prefs.status_bar == 1
+        dual: s.dual
+        details: s.preview_on
+        details_w: s.details_w()
+        row: s.item_h()
+        cell: if s.grid() { s.cell_w() } else { 0.0 }
+        cell_h: s.item_h()
+        off0: s.off_of(0)
+        off1: s.off_of(1)
+        trail: s.trail_w()
+        split: s.prefs.split
+    }
+}
+
+pub fn State.pick_name(mut s: State, name: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let want = name.lower()
+    for row in 0..s.panes[p].tabs[i].shown.len() {
+        if s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].name.lower() == want {
+            let real = s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].name.clone()
+            s.reveal(real)
+            s.panes[p].tabs[i].chosen = true
+            s.settle()
+            return
+        }
+    }
+    s.note = "$name is there but hidden from this view"
+}
+
+fn State.reveal(mut s: State, name: str) {
+    let p = s.active
+    let i = s.tab_of(p)
+    for row in 0..s.panes[p].tabs[i].shown.len() {
+        if s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[row]].name == name {
+            s.panes[p].tabs[i].cursor = row
+            let top = s.panes[p].tabs[i].top
+            if row < top || row >= top + 12 { s.panes[p].tabs[i].top = if row > 6 { row - 6 } else { 0 } }
+        }
+    }
+}
+
+fn free_name(dir: str, stem: str, ext: str) -> str needs { std.sys.Fs } {
+    let name = "$stem$ext"
+    let n: u64 = 2
+    loop {
+        let taken = true
+        try { taken = std.sys.Fs.exists(join_path(dir, name))? } catch { std.sys.IoError { .. } => {} }
+        if !taken || n > 999 { return name }
+        name = "$stem ($n)$ext"
+        n += 1
+    }
+}
+
+fn State.new_file(mut s: State, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win, std.sys.Env } {
+    let p = s.active
+    let dir = s.panes[p].tabs[s.tab_of(p)].dir.clone()
+    if dir.is_empty() { return }
+    let name = free_name(dir, "New Text Document", ".txt")
+    let ok = false
+    try {
+        std.sys.write_text(join_path(dir, name), "")?
+        ok = true
+    } catch {
+        std.sys.IoError { .. } => s.note = "Windows would not create a file here"
+    }
+    if ok {
+        s.remember("C\t\t${join_path(dir, name)}\n")
+        let i = s.tab_of(p)
+        for k in 0..s.panes[p].tabs[i].items.len() { s.panes[p].tabs[i].items[k].marked = false }
+        s.reload_all()
+        s.reveal(name)
+        update(mut s, .StartRename, mut cmds)
+    }
+}
+
+pub fn State.drop_files(mut s: State, from: str, x: f32, y: f32, w: f32, h: f32, ctrl: bool, shift: bool, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.settings_open { return }
+    let p = s.active
+    let shape = s.shape(w, h)
+    let to = ""
+    match s.spot(x, y, w, h) {
+        .Nothing => { return }
+        .Bin => {
+            let _ = s.transfer(3, from, "", mut cmds)
+            return
+        }
+        .Home => to = s.home.clone()
+        .Pinned { index } => to = s.pinned[index].dir.clone()
+        .Drive { index } => to = s.drives[index].clone()
+        .Tab { index } => to = s.panes[p].tabs[index].dir.clone()
+        .Pane { pane } => to = s.panes[pane].tabs[s.tab_of(pane)].dir.clone()
+        .Row { pane, line } => {
+            let j = s.tab_of(pane)
+            to = s.panes[pane].tabs[j].dir.clone()
+            let row = s.first_row(pane) + line
+            if row < s.panes[pane].tabs[j].shown.len() {
+                let k = s.panes[pane].tabs[j].shown[row]
+                if s.panes[pane].tabs[j].items[k].dir { to = join_path(to, s.panes[pane].tabs[j].items[k].name) }
+            }
+        }
+    }
+    if to.is_empty() { return }
+    let first = from.clone()
+    for path in from.split("\n") {
+        first = path.clone()
+        break
+    }
+    let kind = drop_kind(first, to, ctrl, shift)
+    if kind == 2 && parent_path(first) == to { return }
+    if drops_into_itself(from, to) {
+        s.note = "A folder cannot go inside itself"
+        return
+    }
+    let _ = s.transfer(kind, from, to, mut cmds)
+}
+
+pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win, std.sys.Env } {
+    let p = s.active
+    let i = s.tab_of(p)
+    if s.prompt != .None {
+        let allowed: bool = match msg {
+            .PromptTyped { text: _ } | .Submit | .Cancel | .Poll | .DropPoll | .StopCopy | .PauseCopy | .SearchPoll | .BulkText { which: _, text: _ } | .BulkCase { case: _ } => true
+            _ => false
+        }
+        if !allowed {
+            if msg is .Down { .. } && s.prompt == .Rename { update(mut s, .Submit, mut cmds) }
+            return
+        }
+    }
+    if s.settings_open {
+        let allowed: bool = match msg {
+            .CloseSettings | .SettingsTab { tab: _ } | .SettingsScroll { dy: _ } | .SettingsTo { at: _ } | .ResetSettings | .OpenConfig | .Set { opt: _, value: _ } | .Cancel | .Poll | .SearchPoll | .DropPoll | .StopCopy | .PauseCopy | .FoundShow { mode: _, tag: _ } | .ToggleSidebar | .NewTab | .PickTab { pane: _, tab: _ } | .CloseTabAt { tab: _ } | .TabDown { tab: _ } | .TabOver { x: _ } | .TabUp => true
+            _ => false
+        }
+        if !allowed { return }
+        match msg {
+            .Cancel => {
+                s.settings_open = false
+                return
+            }
+            .NewTab | .PickTab { pane: _, tab: _ } | .CloseTabAt { tab: _ } | .TabDown { tab: _ } => s.settings_open = false
+            _ => {}
+        }
+    }
+    match msg {
+        .Down { pane, row, x, y, count, ctrl, shift } => {
+            s.menu = .None
+            let keys = bloodyfiles.Win.keys()
+            let adding = ctrl || keys & 1 != 0
+            let ranging = shift || keys & 2 != 0
+            let j = s.tab_of(pane)
+            if row >= s.panes[pane].tabs[j].shown.len() || s.is_head(pane, row) { return }
+            let marked = s.panes[pane].tabs[j].items[s.panes[pane].tabs[j].shown[row]].marked
+            if marked && !adding && !ranging && count < 2 {
+                // Keep the marks: this may be the start of dragging all of them.
+                s.active = pane
+                s.panes[pane].tabs[j].cursor = row
+                s.settle()
+            } else {
+                update(mut s, .Click { pane, row, count, ctrl, shift }, mut cmds)
+            }
+            s.press = if count < 2 && !adding && !ranging { .Some(Press { pane, row, x, y }) } else { .None }
+        }
+        .Moved { x, y } => {
+            if s.press is .Some(at) {
+                let dx = x - at.x
+                let dy = y - at.y
+                if dx * dx + dy * dy < 36.0 { return }
+                let pane = at.pane
+                s.press = .None
+                let j = s.tab_of(pane)
+                let from = s.panes[pane].tabs[j].selection()
+                if from.is_empty() { return }
+                let bytes = std.bytes.of_str(from)
+                bloodyfiles.Win.drag(bytes.view_of())
+                update(mut s, .DropPoll, mut cmds)
+                s.reload_all()
+            }
+        }
+        .Release => {
+            if s.press is .Some(at) {
+                s.press = .None
+                let j = s.tab_of(at.pane)
+                for k in 0..s.panes[at.pane].tabs[j].items.len() { s.panes[at.pane].tabs[j].items[k].marked = false }
+                if s.prefs.single_click == 1 { update(mut s, .Activate, mut cmds) }
+            }
+        }
+        .TypeJump { text } => s.type_jump(text, std.perf.now_ns())
+        .TabDown { tab } => {
+            if tab >= s.panes[p].tabs.len() { return }
+            s.menu = .None
+            update(mut s, .PickTab { pane: p, tab }, mut cmds)
+            s.tab_held = .Some(tab)
+            cmds.after(std.time.millis(40), Msg.TabWatch)
+        }
+        .TabWatch => {
+            // The release can be lost when the button comes up outside the window.
+            if s.tab_held is .Some(_) {
+                if bloodyfiles.Win.tab_drag() & 1 == 0 {
+                    update(mut s, .TabUp, mut cmds)
+                } else {
+                    s.tearing = bloodyfiles.Win.tab_drag() & 2 != 0
+                    cmds.after(std.time.millis(40), Msg.TabWatch)
+                }
+            }
+        }
+        .TabOver { x } => {
+            let size = bloodyfiles.Win.client_size()
+            let window: f32 = if size == 0 { 1264.0 } else { (size & 0xFFFF).to_f32() }
+            if bloodyfiles.Win.tab_drag() & 2 == 0 { s.drag_tab(x, window) }
+        }
+        .TabUp => {
+            if s.tab_held is .Some(_) && bloodyfiles.Win.tab_drag() & 2 != 0 { s.tear_off() }
+            s.tab_held = .None
+            s.tearing = false
+        }
+        .Unpin { index } => {
+            if index < s.pinned.len() {
+                let dir = s.pinned[index].dir.clone()
+                s.unpin(dir)
+            }
+        }
+        .RowMenu { pane, row, x, y } => {
+            s.press = .None
+            s.active = pane
+            let j = s.tab_of(pane)
+            if row >= s.panes[pane].tabs[j].shown.len() || s.is_head(pane, row) { return }
+            if !s.panes[pane].tabs[j].items[s.panes[pane].tabs[j].shown[row]].marked {
+                for k in 0..s.panes[pane].tabs[j].items.len() { s.panes[pane].tabs[j].items[k].marked = false }
+            }
+            s.panes[pane].tabs[j].cursor = row
+            s.settle()
+            if !s.panes[pane].tabs[j].dir.is_empty() {
+                s.menu = .Some(Menu { x, y, kind: .Item })
+                prepare_shell(s.panes[pane].tabs[j].current_path() ?? "")
+            }
+        }
+        .FolderMenu { pane, x, y } => {
+            s.active = pane
+            s.settle()
+            let j = s.tab_of(pane)
+            if !s.panes[pane].tabs[j].dir.is_empty() {
+                s.menu = .Some(Menu { x, y, kind: .Folder })
+                prepare_shell(s.panes[pane].tabs[j].dir)
+            }
+        }
+        .OpenMenu { kind, x, y } => {
+            s.menu = .Some(Menu { x, y, kind })
+            if kind == .Folder { prepare_shell(s.panes[p].tabs[i].dir) }
+        }
+        .MenuRight { x, y } => {
+            s.menu = .None
+            let size = bloodyfiles.Win.client_size()
+            match s.spot(x, y, (size & 0xFFFF).to_f32(), (size >> 16).to_f32()) {
+                .Row { pane, line } => {
+                    let j = s.tab_of(pane)
+                    let row = s.first_row(pane) + line
+                    if row < s.panes[pane].tabs[j].shown.len() {
+                        update(mut s, .RowMenu { pane, row, x, y }, mut cmds)
+                    } else {
+                        update(mut s, .FolderMenu { pane, x, y }, mut cmds)
+                    }
+                }
+                .Pane { pane } => update(mut s, .FolderMenu { pane, x, y }, mut cmds)
+                _ => {}
+            }
+        }
+        .Wheel { pane, dy, page } => {
+            if s.grid() {
+                s.wheel_grid(pane, dy, page, mut cmds)
+                return
+            }
+            s.scrolled = std.perf.now_ns()
+            let travel = s.wheel + dy * (if s.prefs.wheel == 2 { 4.0 } else if s.prefs.wheel == 1 { 2.0 } else { 1.0 })
+            let lines = (travel / s.item_h()).to_i64()
+            s.wheel = travel - lines.to_f32() * s.item_h()
+            let j = s.tab_of(pane)
+            let across = s.cols(pane)
+            let most = s.last_top(pane, page).to_i64()
+            let top = s.first_row(pane).to_i64() + lines * across.to_i64()
+            if top > most { top = most }
+            if top < 0 { top = 0 }
+            s.panes[pane].tabs[j].top = top.to_u64()
+        }
+        .ScrollTo { pane, at, page } => {
+            s.scrolled = std.perf.now_ns()
+            s.active = pane
+            let j = s.tab_of(pane)
+            let len = s.panes[pane].tabs[j].shown.len()
+            if len <= page { return }
+            let part: f32 = if at < 0.0 { 0.0 } else if at > 1.0 { 1.0 } else { at }
+            let across = s.cols(pane)
+            let lines = s.last_top(pane, page) / across
+            if s.grid() {
+                s.gliding = false
+                s.set_scroll(pane, part * s.scroll_most(pane, page))
+                return
+            }
+            s.panes[pane].tabs[j].top = (part * lines.to_f32() + 0.5).to_u64() * across
+        }
+        .Ignore => {}
+        .Glide => s.glide_step(mut cmds)
+        .AnimTick => {
+            if s.anim_count > 1 && std.perf.now_ns() - s.anim_since >= bloodyfiles.Win.gif_delay(s.anim_frame).to_u64() * 1_000_000 {
+                s.anim_since = std.perf.now_ns()
+                s.anim_frame = (s.anim_frame + 1) % s.anim_count
+            }
+        }
+        .TrailScroll { column, dy } => s.trail_scroll(column, dy)
+        .TrailTo { column, at } => s.trail_to(column, at)
+        .SessionHold { index, tab } => {
+            s.session_at = index
+            s.row_held = .Some(tab)
+        }
+        .SessionOver { index, tab } => s.move_in_session(index, tab)
+        .SessionRelease => {
+            if s.row_held is .Some(_) {
+                s.row_held = .None
+                s.save_sessions()
+            }
+        }
+        .ShareSelected => {
+            if s.panes[p].tabs[i].current_path() is .Some(path) {
+                let bytes = std.bytes.of_str(path)
+                bloodyfiles.Win.share(bytes.view_of())
+            }
+        }
+        .ShowProperties => {
+            if s.panes[p].tabs[i].current_path() is .Some(path) {
+                let bytes = std.bytes.of_str(path)
+                bloodyfiles.Win.properties(bytes.view_of())
+            }
+        }
+        .CloseMenu => s.menu = .None
+        .Pick { act } => {
+            let on_item = if s.menu is .Some(m) { m.kind == .Item } else { false }
+            let (at_x, at_y): (f32, f32) = if s.menu is .Some(m) { (m.x, m.y) } else { (300.0, 100.0) }
+            s.menu = .None
+            let here = s.panes[p].tabs[i].dir.clone()
+            let path = if on_item { s.panes[p].tabs[i].current_path() ?? "" } else { here.clone() }
+            let bytes = std.bytes.of_str(path)
+            match act {
+                .Open => update(mut s, .Activate, mut cmds)
+                .OpenNotes => {
+                    if bloodyfiles.Win.notes(bytes.view_of()) != 0 { s.note = "Bloodynotes was not found next to Bloodyfiles" }
+                }
+                .OpenTab => {
+                    update(mut s, .NewTab, mut cmds)
+                    s.go(path)
+                }
+                .Cut => update(mut s, .Cut, mut cmds)
+                .Copy => update(mut s, .Copy, mut cmds)
+                .Paste => update(mut s, .Paste, mut cmds)
+                .CopyPath => {
+                    bloodyfiles.Win.clip_text(bytes.view_of())
+                    s.note = "Path copied"
+                }
+                .Rename => update(mut s, .StartRename, mut cmds)
+                .Delete => update(mut s, .Delete, mut cmds)
+                .NewFolder => update(mut s, .StartNewFolder, mut cmds)
+                .NewFile => s.new_file(mut cmds)
+                .Refresh => update(mut s, .Refresh, mut cmds)
+                .SortName => update(mut s, .Sort { pane: p, key: .Name }, mut cmds)
+                .SortDate => update(mut s, .Sort { pane: p, key: .Modified }, mut cmds)
+                .SortType => update(mut s, .Sort { pane: p, key: .Type }, mut cmds)
+                .SortSize => update(mut s, .Sort { pane: p, key: .Size }, mut cmds)
+                .Properties => bloodyfiles.Win.properties(bytes.view_of())
+                .More => {
+                    s.shell_path = path.clone()
+                    bloodyfiles.Win.shell_menu(bytes.view_of())
+                }
+                .Pin => s.pin(path)
+                .Unpin => s.unpin(path)
+                .Share => bloodyfiles.Win.share(bytes.view_of())
+                .Terminal => {
+                    if bloodyfiles.Win.terminal(bytes.view_of()) != 0 { s.note = "Could not open a terminal here" }
+                }
+                .SelectAll => update(mut s, .MarkAll, mut cmds)
+                .Undo => update(mut s, .Undo, mut cmds)
+                .Redo => update(mut s, .Redo, mut cmds)
+                .Extract => s.extract_here(path)
+                .Flatten => s.flatten_folder(path, mut cmds)
+                .CheckUpdates => s.check_updates()
+                .Duplicates => s.show_twins(path)
+                .GroupNone => s.set_group(0)
+                .FindNames => update(mut s, .FoundShow { mode: 1, tag: 0 }, mut cmds)
+                .FindInside => update(mut s, .FoundShow { mode: 2, tag: 0 }, mut cmds)
+                .QuickSearch => update(mut s, .FoundShow { mode: 3, tag: 0 }, mut cmds)
+                .ConvertMenu => s.menu = .Some(Menu { x: at_x, y: at_y, kind: .Convert })
+                .EditAddons => s.edit_addons()
+                .PickLanguage => update(mut s, .FoundShow { mode: 6, tag: 0 }, mut cmds)
+                .ShelfAdd => s.shelve(s.panes[p].tabs[i].selection())
+                .TagMenu => s.menu = .Some(Menu { x: at_x, y: at_y, kind: .Tags })
+                .TagRed => s.set_tag(s.panes[p].tabs[i].selection(), 1)
+                .TagOrange => s.set_tag(s.panes[p].tabs[i].selection(), 2)
+                .TagGreen => s.set_tag(s.panes[p].tabs[i].selection(), 3)
+                .TagBlue => s.set_tag(s.panes[p].tabs[i].selection(), 4)
+                .TagPurple => s.set_tag(s.panes[p].tabs[i].selection(), 5)
+                .TagNone => s.set_tag(s.panes[p].tabs[i].selection(), 0)
+                .GroupType => s.set_group(1)
+                .GroupDate => s.set_group(2)
+                .GroupSize => s.set_group(3)
+                .FolderSizes => s.sizes_on = !s.sizes_on
+                .DiskMap => update(mut s, .ToggleUsage, mut cmds)
+                .Compress => {
+                    let chosen = s.panes[s.active].tabs[s.tab_of(s.active)].selection()
+                    s.compress(chosen)
+                }
+                .ComparePanes => update(mut s, .ComparePanes, mut cmds)
+                .CopyAcross => update(mut s, .ToOther { take: false }, mut cmds)
+                .MoveAcross => update(mut s, .ToOther { take: true }, mut cmds)
+                .Details => update(mut s, .TogglePreview, mut cmds)
+                .Sidebar => update(mut s, .ToggleSidebar, mut cmds)
+                .TwoPanes => update(mut s, .ToggleDual, mut cmds)
+                .SwapPanels => {
+                    if s.dual {
+                        s.panes.swap(0, 1)
+                        s.active = 1 - s.active
+                        s.settle()
+                    }
+                }
+                .ViewList => s.set_view(0)
+                .ViewGrid => s.set_view(1)
+                .ViewColumns => s.set_view(2)
+                .ViewPhotos => s.set_view(3)
+                .Duplicate => update(mut s, .Duplicate, mut cmds)
+                .TabRename => {
+                    if s.tab_at < s.panes[p].tabs.len() {
+                        s.panes[p].tab = s.tab_at
+                        s.settle()
+                        s.prompt = .TabName
+                        let now = s.panes[p].tabs[s.tab_at].name.clone()
+                        s.prompt_text = if now.is_empty() { base_name(s.panes[p].tabs[s.tab_at].dir) } else { now }
+                        cmds.focus(tab_field(s.tab_at))
+                    }
+                }
+                .TabPin => s.pin_tab()
+                .CloseOthers => s.close_others()
+                .SessionOpen => s.open_session(s.session_at)
+                .SessionAdd => s.add_to_session(s.session_at)
+                .SessionReplace => s.replace_session(s.session_at)
+                .SessionShow => s.session_open = if (s.session_open ?? std.u64.MAX) == s.session_at { .None } else { .Some(s.session_at) }
+                .SessionRename => {
+                    if s.session_at < s.sessions.len() {
+                        s.prompt = .SessionRename
+                        s.prompt_text = s.sessions[s.session_at].name.clone()
+                        cmds.focus(rename_session_field(s.session_at))
+                    }
+                }
+                .SessionDelete => s.drop_session(s.session_at)
+                .SaveSession => {
+                    s.sidebar_on = true
+                    s.prompt = .SessionName
+                    s.prompt_text = base_name(s.panes[p].tabs[i].dir)
+                    cmds.focus(session_field())
+                }
+                .Hidden => {
+                    s.show_hidden = !s.show_hidden
+                    for q in 0..s.panes.len() {
+                        for t in 0..s.panes[q].tabs.len() {
+                            s.panes[q].tabs[t].hide_hidden = !s.show_hidden
+                            s.panes[q].tabs[t].top = 0
+                            s.panes[q].tabs[t].arrange()
+                        }
+                    }
+                    s.settle()
+                    s.save()
+                }
+            }
+        }
+        .OpenSettings => {
+            s.menu = .None
+            s.editing_path = false
+            cmds.focus(ui.Id.none())
+            s.settings_open = true
+        }
+        .CloseSettings => s.settings_open = false
+        .SettingsTab { tab } => {
+            s.settings_tab = tab
+            s.wheel = 0.0
+        }
+        .SettingsScroll { dy } => {
+            let travel = s.wheel + dy
+            let steps = (travel / 40.0).to_i64()
+            s.wheel = travel - steps.to_f32() * 40.0
+            let at = s.settings_tab.to_i64() + steps
+            let most = page_entries().len().to_i64() - 4
+            if at > most && steps > 0 { at = if s.settings_tab.to_i64() > most { s.settings_tab.to_i64() } else { most } }
+            if at < 0 { at = 0 }
+            s.settings_tab = at.to_u64()
+        }
+        .SettingsTo { at } => {
+            let part: f32 = if at < 0.0 { 0.0 } else if at > 1.0 { 1.0 } else { at }
+            s.settings_tab = (part * (page_entries().len() - 4).to_f32() + 0.5).to_u64()
+        }
+        .ResetSettings => {
+            s.prefs = Prefs {}
+            s.apply_prefs()
+            s.media = ""
+            s.save_as_is()
+            s.note = "Settings reset"
+        }
+        .OpenConfig => {
+            if !s.config.is_empty() {
+                let dir = s.config.clone()
+                s.settings_open = false
+                s.go(dir)
+            }
+        }
+        .Set { opt, value } => {
+            s.prefs.hidden = if s.show_hidden { 1 } else { 0 }
+            s.prefs.sidebar = if s.sidebar_on { 1 } else { 0 }
+            s.prefs.details = if s.preview_on { 1 } else { 0 }
+            s.prefs.dual = if s.dual { 1 } else { 0 }
+            s.prefs.set(opt, value)
+            s.apply_prefs()
+            if opt == .Muted || opt == .Volume || opt == .Autoplay { s.media = "" }
+            s.save()
+        }
+        .ShellPick { index } => {
+            if index >= s.shell.len() { return }
+            let flags = s.shell[index].flags
+            if flags & 4 != 0 { return }
+            if flags & 2 != 0 {
+                let count = bloodyfiles.Win.shell_sub(index.to_u32())
+                s.read_shell(count)
+                s.shell_depth += 1
+                return
+            }
+            bloodyfiles.Win.shell_invoke(index.to_u32())
+            s.menu = .None
+            bloodyfiles.Win.shell_close()
+            s.reload_all()
+        }
+        .ShellBack => {
+            let count = bloodyfiles.Win.shell_top()
+            s.read_shell(count)
+            s.shell_depth = 0
+        }
+        .ShellScroll { dy } => {
+            if dy > 0.0 && s.shell_scroll + 3 < s.shell.len() { s.shell_scroll += 3 }
+            if dy < 0.0 { s.shell_scroll = if s.shell_scroll > 3 { s.shell_scroll - 3 } else { 0 } }
+        }
+        .MediaToggle => bloodyfiles.Win.media_toggle()
+        .MediaSeek { at } => {
+            let part: f32 = if at < 0.0 { 0.0 } else if at > 1.0 { 1.0 } else { at }
+            let to = (part * s.media_len.to_f32()).to_u32()
+            bloodyfiles.Win.media_seek(to)
+            s.media_pos = to
+        }
+        .DropPoll => {
+            s.follow_folders()
+            s.follow_tools()
+            s.follow_sizes()
+            s.follow_find()
+            s.follow_convert()
+            s.follow_update()
+            if bloodyfiles.Win.quick_take() == 1 { update(mut s, .FoundShow { mode: 3, tag: 0 }, mut cmds) }
+            if !s.media.is_empty() {
+                s.media_playing = bloodyfiles.Win.media_state() == 2
+                s.media_pos = bloodyfiles.Win.media_pos()
+                s.media_len = bloodyfiles.Win.media_len()
+            }
+            if bloodyfiles.Win.menu_done() == 1 {
+                s.reload_all()
+                let picked = bloodyfiles.Win.menu_picked()
+                if picked == 1 { update(mut s, .StartRename, mut cmds) }
+                if picked == 2 { update(mut s, .Activate, mut cmds) }
+                if picked == 3 { s.pin(s.shell_path) }
+                if picked == 4 { s.unpin(s.shell_path) }
+            }
+            if bloodyfiles.Win.drop_take() != 1 { return }
+            if s.prompt != .None { return }
+            let bytes: Vec<u8> = []
+            for n in 0..bloodyfiles.Win.drop_len() { bytes.push(bloodyfiles.Win.drop_byte(n).to_u8()) }
+            let from = std.text.from_utf8_lossy(bytes.view_of())
+            let size = bloodyfiles.Win.client_size()
+            let keys = bloodyfiles.Win.drop_keys()
+            s.drop_files(from, bloodyfiles.Win.drop_x(), bloodyfiles.Win.drop_y(), (size & 0xFFFF).to_f32(), (size >> 16).to_f32(), keys & 1 != 0, keys & 2 != 0, mut cmds)
+        }
+        .Click { pane, row, count, ctrl, shift } => {
+            cmds.focus(ui.Id.none())
+            s.editing_path = false
+            s.active = pane
+            let j = s.tab_of(pane)
+            if row >= s.panes[pane].tabs[j].shown.len() {
+                s.settle()
+                return
+            }
+            let from = s.panes[pane].tabs[j].cursor
+            s.panes[pane].tabs[j].cursor = row
+            // The window's own word on Ctrl and Shift: a click does not always carry them.
+            let keys = bloodyfiles.Win.keys()
+            let adding = ctrl || keys & 1 != 0
+            let ranging = shift || keys & 2 != 0
+            if adding {
+                if !s.panes[pane].tabs[j].picking && s.panes[pane].tabs[j].chosen && from != row && from < s.panes[pane].tabs[j].shown.len() {
+                    let first = s.panes[pane].tabs[j].shown[from]
+                    s.panes[pane].tabs[j].items[first].marked = true
+                }
+                let k = s.panes[pane].tabs[j].shown[row]
+                let was = s.panes[pane].tabs[j].items[k].marked
+                s.panes[pane].tabs[j].items[k].marked = !was
+            } else if ranging {
+                let lo = if from < row { from } else { row }
+                let hi = if from < row { row } else { from }
+                for r in lo..=hi {
+                    let k = s.panes[pane].tabs[j].shown[r]
+                    s.panes[pane].tabs[j].items[k].marked = true
+                }
+            } else {
+                for k in 0..s.panes[pane].tabs[j].items.len() { s.panes[pane].tabs[j].items[k].marked = false }
+            }
+            s.panes[pane].tabs[j].chosen = true
+            s.panes[pane].tabs[j].picking = any_marked(s.panes[pane].tabs[j])
+            s.settle()
+            if count >= 2 && !adding && !ranging { update(mut s, .Activate, mut cmds) }
+        }
+        .Scroll { pane, rows } => {
+            let j = s.tab_of(pane)
+            let len = s.panes[pane].tabs[j].shown.len().to_i64()
+            let top = s.panes[pane].tabs[j].top.to_i64() + rows
+            if top > len - 1 { top = len - 1 }
+            if top < 0 { top = 0 }
+            s.panes[pane].tabs[j].top = top.to_u64()
+        }
+        .Cursor { rows, page } => {
+            s.gliding = false
+            s.panes[p].tabs[i].off = 0.0
+            let len = s.panes[p].tabs[i].shown.len().to_i64()
+            if len == 0 { return }
+            let at = s.panes[p].tabs[i].cursor.to_i64() + rows
+            if at > len - 1 { at = len - 1 }
+            if at < 0 { at = 0 }
+            let row = at.to_u64()
+            s.panes[p].tabs[i].cursor = row
+            s.panes[p].tabs[i].chosen = true
+            let across = s.cols(p)
+            let start = row - row % across
+            if row < s.first_row(p) { s.panes[p].tabs[i].top = start }
+            if page >= across && row >= s.first_row(p) + page { s.panes[p].tabs[i].top = start + across - page }
+            s.settle()
+        }
+        .Activate => {
+            let t = s.panes[p].tabs[i].cursor
+            if t >= s.panes[p].tabs[i].shown.len() || s.is_head(p, t) { return }
+            let k = s.panes[p].tabs[i].shown[t]
+            let dir = s.panes[p].tabs[i].items[k].dir
+            let path = join_path(s.panes[p].tabs[i].dir, s.panes[p].tabs[i].items[k].name)
+            if dir {
+                s.go(path)
+            } else {
+                if is_archive(path) {
+                    s.open_archive(path, s.panes[p].tabs[i].items[k].size, s.panes[p].tabs[i].items[k].modified)
+                    return
+                }
+                let bytes = std.bytes.of_str(path)
+                if s.prefs.text_in_notes == 1 && is_text(path) && bloodyfiles.Win.notes(bytes.view_of()) == 0 { return }
+                if bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "No program could open that file" }
+            }
+        }
+        .Up => {
+            if !s.panes[p].tabs[i].dir.is_empty() {
+                let here = s.panes[p].tabs[i].dir.clone()
+                let up = if s.arc_roots.contains_str(here) { s.arc_roots.get(here) ?? "" } else { parent_path(here) }
+                s.go(up)
+            }
+        }
+        .Back => {
+            if s.panes[p].tabs[i].back.is_empty() { return }
+            let last = s.panes[p].tabs[i].back.len() - 1
+            let dir = s.panes[p].tabs[i].back[last].clone()
+            s.panes[p].tabs[i].back = s.panes[p].tabs[i].back.slice(0, last)
+            let here = s.panes[p].tabs[i].dir.clone()
+            s.panes[p].tabs[i].forward.push(move here)
+            s.note = s.panes[p].tabs[i].go(dir, false)
+            s.settle()
+        }
+        .Forward => {
+            if s.panes[p].tabs[i].forward.is_empty() { return }
+            let last = s.panes[p].tabs[i].forward.len() - 1
+            let dir = s.panes[p].tabs[i].forward[last].clone()
+            s.panes[p].tabs[i].forward = s.panes[p].tabs[i].forward.slice(0, last)
+            let here = s.panes[p].tabs[i].dir.clone()
+            s.panes[p].tabs[i].back.push(move here)
+            s.note = s.panes[p].tabs[i].go(dir, false)
+            s.settle()
+        }
+        .Refresh => {
+            s.note = ""
+            s.reload_all()
+        }
+        .Go { dir } => {
+            s.editing_path = false
+            s.filtering = false
+            s.go(dir)
+        }
+        .ToggleSidebar => {
+            s.sidebar_on = !s.sidebar_on
+            s.save()
+        }
+        .Look => {
+            s.look = !s.look
+            s.settle()
+        }
+        .Duplicate => {
+            let from = s.panes[p].tabs[i].selection()
+            let to = s.panes[p].tabs[i].dir.clone()
+            let _ = s.transfer(1, from, to, mut cmds)
+        }
+        .TabMenu { tab, x, y } => {
+            if tab >= s.panes[p].tabs.len() { return }
+            s.tab_at = tab
+            s.menu = .Some(Menu { x, y, kind: .Tab })
+        }
+        .OpenSession { index } => s.open_session(index)
+        .DropSession { index } => s.drop_session(index)
+        .SessionMenu { index, x, y } => {
+            if index >= s.sessions.len() { return }
+            s.session_at = index
+            s.menu = .Some(Menu { x, y, kind: .Session })
+        }
+        .AddToSession { index } => {
+            s.menu = .None
+            s.add_to_session(index)
+        }
+        .FromSession { index, tab } => s.remove_from_session(index, tab)
+        .EditPath => {
+            let here = s.panes[p].tabs[i].dir.clone()
+            s.path_text = if here.is_empty() { "" } else { "\"$here\"" }
+            s.path_box.set(s.path_text)
+            s.path_box.select_all()
+            s.path_anchor = .None
+            s.editing_path = true
+            cmds.focus(path_field())
+        }
+        .ShowFilter => {
+            s.filtering = !s.filtering
+            if s.filtering {
+                cmds.focus(filter_field())
+            } else {
+                cmds.focus(ui.Id.none())
+                s.end_search(p, i)
+                s.panes[p].tabs[i].filter = ""
+                s.panes[p].tabs[i].arrange()
+            }
+        }
+        .CycleSort => {
+            let next: SortKey = match s.panes[p].tabs[i].spec.key {
+                .Name => .Modified
+                .Modified => .Type
+                .Type => .Size
+                .Size => .Name
+            }
+            s.panes[p].tabs[i].spec = s.panes[p].tabs[i].spec.toggled(next)
+            s.panes[p].tabs[i].arrange()
+            s.settle()
+        }
+        .CloseTabAt { tab } => {
+            if s.panes[p].tabs.len() == 1 || tab >= s.panes[p].tabs.len() { return }
+            if s.panes[p].tabs[tab].pinned {
+                s.note = "Unpin the tab to close it"
+                return
+            }
+            s.panes[p].tab = tab
+            update(mut s, .CloseTab, mut cmds)
+            if tab < i { s.panes[p].tab = i - 1 } else if tab > i { s.panes[p].tab = i }
+            s.settle()
+        }
+        .OpenBin => {
+            let bytes = std.bytes.of_str("shell:RecycleBinFolder")
+            if bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "Windows could not open the Recycle Bin" }
+        }
+        .PathPress { at } => s.path_anchor = .Some(at)
+        .PathDrag { at } => {
+            if s.path_anchor is .Some(from) { s.path_box.select(from, at) }
+        }
+        .PathRelease => s.path_anchor = .None
+        .PathEdited { change } => {
+            let _ = s.path_box.apply_change(change)
+            s.path_text = s.path_box.value.clone()
+        }
+        .FilterTyped { text } => {
+            s.panes[p].tabs[i].filter = text.clone()
+            s.search_again(mut cmds)
+        }
+        .ToggleDeep => {
+            s.deep = !s.deep
+            cmds.focus(filter_field())
+            s.search_again(mut cmds)
+        }
+        .SearchPoll => s.take_found(mut cmds)
+        .Undo => s.undo_last(mut cmds)
+        .Redo => s.redo_last(mut cmds)
+        .ComparePanes => s.compare_panes()
+        .RunAddon { index } => s.run_addon(index)
+        .FoundShow { mode, tag } => {
+            s.show_found(mode, tag)
+            if mode <= 3 { cmds.focus(found_field()) }
+        }
+        .FoundTyped { text } => s.found_typed(text)
+        .FoundOpen { row, reveal } => {
+            if s.found_mode == 6 {
+                s.found_mode = 0
+                update(mut s, .Set { opt: .Language, value: row.to_u32() }, mut cmds)
+            } else {
+                s.open_found(row, reveal)
+            }
+        }
+        .FoundRemove { row } => s.unshelve(row)
+        .FoundEnter => {
+            if s.found_mode == 6 {
+                update(mut s, .FoundOpen { row: s.found_at, reveal: false }, mut cmds)
+            } else {
+                s.found_enter()
+            }
+        }
+        .FoundClose => {
+            s.found_mode = 0
+            s.found_rows = []
+            s.find("")
+        }
+        .FoundMove { by, page } => s.found_move(by, page)
+        .FoundScroll { dy } => s.found_scroll(dy)
+        .ShelfCopy => s.shelf_here(false, mut cmds)
+        .ShelfMove => s.shelf_here(true, mut cmds)
+        .ToggleUsage => {
+            s.usage = !s.usage
+            s.follow_sizes()
+        }
+        .BulkText { which, text } => {
+            if which == 0 { s.bulk_template = text.clone() }
+            if which == 1 { s.bulk_find = text.clone() }
+            if which == 2 { s.bulk_replace = text.clone() }
+            s.plan_bulk()
+        }
+        .BulkCase { case } => {
+            s.bulk_case = case
+            s.plan_bulk()
+        }
+        .PromptTyped { text } => s.prompt_text = text.clone()
+        .Submit => {
+            s.look = false
+            if s.prompt == .TabName || s.prompt == .SessionName || s.prompt == .SessionRename {
+                s.name_entered()
+                return
+            }
+            if s.prompt == .Bulk {
+                s.apply_bulk()
+                return
+            }
+            cmds.focus(ui.Id.none())
+            let typing_path = s.editing_path
+            s.editing_path = false
+            if s.prompt == .None {
+                if typing_path {
+                    s.go_typed(unquoted(s.path_text.trim()))
+                } else {
+                    update(mut s, .Activate, mut cmds)
+                }
+                return
+            }
+            let name = s.prompt_text.clone()
+            if s.panes[p].tabs[i].current_path() is .Some(old) && base_name(old) == name {
+                s.prompt = .None
+                return
+            }
+            let problem = name_problem(name)
+            if !problem.is_empty() {
+                s.note = move problem
+                return
+            }
+            let failed = false
+            let listed = name.clone()
+            if s.panes[p].tabs[i].current_path() is .Some(old) {
+                let target = join_path(parent_path(old), name)
+                failed = !move_item(old, target)
+                if !failed {
+                    s.remember("M\t$old\t$target\n")
+                    s.renamed(old, target)
+                    if s.panes[p].tabs[i].search != 0 {
+                        listed = s.panes[p].tabs[i].items[s.panes[p].tabs[i].shown[s.panes[p].tabs[i].cursor]].name.clone()
+                    }
+                }
+            }
+            s.note = if failed { "That did not work: is the name already taken?" } else { "" }
+            s.prompt = .None
+            s.reload_all()
+            if !failed { s.reveal(listed) }
+        }
+        .Cancel => {
+            if s.usage {
+                s.usage = false
+                return
+            }
+            if s.look {
+                s.look = false
+                return
+            }
+            if s.menu is .Some(_) {
+                s.menu = .None
+                return
+            }
+            cmds.focus(ui.Id.none())
+            if s.prompt == .Bulk {
+                s.prompt = .None
+                return
+            }
+            s.end_search(p, i)
+            s.editing_path = false
+            s.filtering = false
+            s.path_text = s.panes[p].tabs[i].dir.clone()
+            s.prompt = .None
+            s.note = ""
+            s.panes[p].tabs[i].filter = ""
+            s.panes[p].tabs[i].arrange()
+            for k in 0..s.panes[p].tabs[i].items.len() { s.panes[p].tabs[i].items[k].marked = false }
+            s.settle()
+        }
+        .Sort { pane, key } => {
+            s.active = pane
+            let j = s.tab_of(pane)
+            let old = s.panes[pane].tabs[j].spec
+            s.panes[pane].tabs[j].spec = if bloodyfiles.Win.keys() & 2 != 0 { old.stacked(key) } else { old.toggled(key) }
+            s.panes[pane].tabs[j].arrange()
+            s.settle()
+        }
+        .Focus { pane } => {
+            cmds.focus(ui.Id.none())
+            s.menu = .None
+            s.editing_path = false
+            s.active = pane
+            s.settle()
+        }
+        .GrabSplit { x } => {
+            let total = bloodyfiles.Win.client_size() & 0xFFFF
+            s.grab = .Split
+            s.grab_x = x
+            s.grab_from = s.pane_w(0, total.to_f32())
+            s.grab_moved = false
+        }
+        .GrabWidth { key, x } => {
+            s.grab = .Width { key }
+            s.grab_x = x
+            s.grab_from = s.width_of(key)
+            s.grab_moved = false
+        }
+        .GrabHead { pane, key, x } => {
+            s.active = pane
+            s.grab = .Head { pane, key }
+            s.grab_x = x
+            s.grab_moved = false
+            s.settle()
+        }
+        .DragTick => {
+            let total = bloodyfiles.Win.client_size() & 0xFFFF
+            s.drag_to(bloodyfiles.Win.mouse_x(), bloodyfiles.Win.mouse_down() == 1, total.to_f32(), mut cmds)
+        }
+        .SwitchPane => {
+            if s.dual {
+                s.active = 1 - p
+                s.settle()
+            }
+        }
+        .ToggleDual => {
+            s.dual = !s.dual
+            s.active = 0
+            s.settle()
+            s.save()
+        }
+        .TogglePreview => {
+            s.preview_on = !s.preview_on
+            s.settle()
+            s.save()
+        }
+        .NewTab => {
+            let t = s.new_tab(s.panes[p].tabs[i].dir.clone())
+            s.panes[p].tabs.push(move t)
+            s.panes[p].tab = s.panes[p].tabs.len() - 1
+            s.settle()
+        }
+        .CloseTab => {
+            let n = s.panes[p].tabs.len()
+            if n == 1 { return }
+            if s.panes[p].tabs[i].pinned {
+                s.note = "Unpin the tab to close it"
+                return
+            }
+            let keep: Vec<Tab> = []
+            let j: u64 = 0
+            let old = std.mem.replace(mut s.panes[p].tabs, [])
+            for t in move old {
+                if j != i { keep.push(move t) }
+                j += 1
+            }
+            s.panes[p].tabs = move keep
+            s.panes[p].tab = if i >= n - 1 { n - 2 } else { i }
+            s.settle()
+        }
+        .PickTab { pane, tab } => {
+            s.active = pane
+            s.panes[pane].tab = tab
+            let _ = s.panes[pane].tabs[tab].load()
+            s.settle()
+        }
+        .Mark => {
+            let at = s.panes[p].tabs[i].cursor
+            if at < s.panes[p].tabs[i].shown.len() {
+                let k = s.panes[p].tabs[i].shown[at]
+                let was = s.panes[p].tabs[i].items[k].marked
+                s.panes[p].tabs[i].items[k].marked = !was
+                update(mut s, .Cursor { rows: 1, page: 0 }, mut cmds)
+            }
+        }
+        .MarkAll => {
+            for r in 0..s.panes[p].tabs[i].shown.len() {
+                let k = s.panes[p].tabs[i].shown[r]
+                s.panes[p].tabs[i].items[k].marked = true
+            }
+        }
+        .StartRename => {
+            let chosen: Vec<str> = []
+            for path in s.panes[p].tabs[i].selection().split("\n") {
+                if !path.is_empty() { chosen.push(path.clone()) }
+            }
+            if chosen.len() > 1 {
+                cmds.focus(ui.Id.none())
+                s.open_bulk(move chosen)
+                return
+            }
+            let at = s.panes[p].tabs[i].cursor
+            if !s.panes[p].tabs[i].dir.is_empty() && at < s.panes[p].tabs[i].shown.len() {
+                let k = s.panes[p].tabs[i].shown[at]
+                s.prompt_text = base_name(s.panes[p].tabs[i].items[k].name)
+                s.prompt = .Rename
+                cmds.focus(prompt_field())
+            }
+        }
+        .StartNewFolder => {
+            let dir = s.panes[p].tabs[i].dir.clone()
+            if dir.is_empty() { return }
+            let name = free_name(dir, "New folder", "")
+            let ok = false
+            try {
+                std.sys.Fs.create_dir(join_path(dir, name))?
+                ok = true
+            } catch {
+                std.sys.IoError { .. } => s.note = "Windows would not create a folder here"
+            }
+            if ok {
+                s.remember("C\t\t${join_path(dir, name)}\n")
+                for k in 0..s.panes[p].tabs[i].items.len() { s.panes[p].tabs[i].items[k].marked = false }
+                s.reload_all()
+                s.reveal(name)
+                update(mut s, .StartRename, mut cmds)
+            }
+        }
+        .Copy => {
+            s.clipboard = s.panes[p].tabs[i].selection()
+            s.cut = false
+            s.note = if s.clipboard.is_empty() { "" } else { "Copied. Paste with Ctrl+V" }
+            s.share_clipboard()
+        }
+        .Cut => {
+            s.clipboard = s.panes[p].tabs[i].selection()
+            s.cut = true
+            s.note = if s.clipboard.is_empty() { "" } else { "Cut. Paste with Ctrl+V" }
+            s.share_clipboard()
+        }
+        .Paste => {
+            if s.paste_file() { return }
+            s.read_clipboard()
+            let from = s.clipboard.clone()
+            let to = s.panes[p].tabs[i].dir.clone()
+            let kind: u32 = if s.cut { 2 } else { 1 }
+            if s.transfer(kind, from, to, mut cmds) && s.cut {
+                s.clipboard = ""
+                if !s.config.is_empty() { bloodyfiles.Win.clip_clear() }
+            }
+        }
+        .ToOther { take } => {
+            if !s.dual {
+                s.note = "Turn on two panes (F3) first"
+                return
+            }
+            let from = s.panes[p].tabs[i].selection()
+            let other = 1 - p
+            let to = s.panes[other].tabs[s.tab_of(other)].dir.clone()
+            let _ = s.transfer(if take { 2 } else { 1 }, from, to, mut cmds)
+        }
+        .Delete => {
+            let from = s.panes[p].tabs[i].selection()
+            if from.is_empty() { return }
+            if s.prefs.confirm_delete == 1 {
+                let ask = std.bytes.of_str("Move the selected items to the Recycle Bin?")
+                if bloodyfiles.Win.confirm(ask.view_of()) != 1 { return }
+            }
+            let _ = s.transfer(3, from, "", mut cmds)
+        }
+        .FindTwins => s.show_twins(s.sized_dir)
+        .ConvertTo { format } => {
+            s.menu = .None
+            s.convert(format)
+        }
+        .TwinsRecycle => {
+            let spare = s.spare_twins()
+            if spare.is_empty() { return }
+            let count: u64 = 0
+            for _ in spare.split("\n") { count += 1 }
+            let ask = std.bytes.of_str("Move $count extra copies to the Recycle Bin? One of each file stays.")
+            if bloodyfiles.Win.confirm(ask.view_of()) != 1 { return }
+            s.found_mode = 0
+            let _ = s.transfer(3, spare, "", mut cmds)
+        }
+        .StopCopy => bloodyfiles.Win.copy_cancel()
+        .PauseCopy => s.copy_held = bloodyfiles.Win.copy_pause(if s.copy_held { 0 } else { 1 }) == 1
+        .Poll => {
+            if bloodyfiles.Win.pending() > 0 {
+                if !s.undoing { s.watch_copy() }
+                cmds.after(std.time.millis(100), Msg.Poll)
+                return
+            }
+            s.busy = ""
+            s.copy_held = false
+            s.polls = 0
+            let failures = bloodyfiles.Win.failed()
+            if s.undoing {
+                s.undoing = false
+                let left = bloodyfiles.Win.undo_failed()
+                let done = if s.redoing { "Redone" } else { "Undone" }
+                s.note = if left == 0 { done } else { "$left could not be put back" }
+                let journal = s.reverting.clone()
+                if s.redoing { s.undo.push(move journal) } else { s.redo.push(move journal) }
+                s.redoing = false
+            } else if s.flattening {
+                s.flattening = false
+                let moved = bloodyfiles.Win.flat_moved()
+                let left = bloodyfiles.Win.flat_failed()
+                s.note = if left == 0 { "$moved files moved up" } else { "$moved files moved up, $left could not be" }
+                s.collect_undo()
+            } else {
+                s.note = if failures != s.failures { "Windows did not finish the operation" } else { copy_outcome() }
+                s.collect_undo()
+            }
+            s.failures = failures
+            s.reload_all()
+        }
+    }
+}
+
+pub fn is_text(path: str) -> bool {
+    let p = path.lower()
+    let kinds = ".txt|.md|.markdown|.log|.ini|.cfg|.conf|.json|.xml|.yaml|.yml|.toml|.blood"
+    for kind in kinds.split("|") {
+        if p.ends_with(kind) { return true }
+    }
+    false
+}

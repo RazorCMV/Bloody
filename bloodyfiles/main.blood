@@ -1,0 +1,20 @@
+namespace bloodyfiles
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, bloodyfiles.Win, ui.WindowHost } {
+        let args = std.os.args()
+        let state = State.start(std.sys.Env.var("USERPROFILE") ?? "")
+        let data = std.sys.Env.var("APPDATA") ?? ""
+        if !data.is_empty() { state.load_prefs(join_path(data, "Bloodyfiles")) }
+        for arg in args {
+            if arg == "--settings" { state.settings_open = true } else { state.open_at(arg) }
+        }
+        bloodyfiles.Win.shell_warm()
+        bloodyfiles.Win.update_clean()
+        if state.prefs.updates == 1 { bloodyfiles.Win.update_start() }
+        let code = run_window(move state)
+        bloodyfiles.Win.copy_finish()
+        bloodyfiles.Win.save_wait()
+        code
+    }
+}

@@ -1,0 +1,333 @@
+namespace bloodyfiles
+
+@derive(Copy, Eq)
+pub enum Opt {
+    Glass
+    Opacity
+    Density
+    Hidden
+    Extensions
+    FoldersFirst
+    SingleClick
+    ConfirmDelete
+    Thumbnails
+    Details
+    DetailsSize
+    Autoplay
+    Muted
+    Volume
+    StartLast
+    Sidebar
+    Dual
+    SortKey
+    SortDesc
+    TextInNotes
+    Split
+    DateW
+    TypeW
+    SizeW
+    ColumnOrder
+    Conflict
+    Verify
+    Speed
+    QuickKey
+    Updates
+    Language
+    Wheel
+    Stripes
+    RowLines
+    StatusBar
+    View
+    ShowPinned
+    ShowDrives
+    ShowBin
+    DotFiles
+    TextSize
+    ColDate
+    ColType
+    ColSize
+    Theme
+    DateFormat
+    Clock
+}
+
+pub struct Prefs {
+    pub glass: u32 = 1
+    pub opacity: u32 = 1
+    pub density: u32 = 1
+    pub hidden: u32 = 1
+    pub extensions: u32 = 1
+    pub folders_first: u32 = 1
+    pub single_click: u32 = 0
+    pub confirm_delete: u32 = 0
+    pub thumbnails: u32 = 1
+    pub details: u32 = 1
+    pub details_size: u32 = 0
+    pub autoplay: u32 = 1
+    pub muted: u32 = 0
+    pub volume: u32 = 2
+    pub start_last: u32 = 0
+    pub sidebar: u32 = 1
+    pub dual: u32 = 0
+    pub sort_key: u32 = 0
+    pub sort_desc: u32 = 0
+    pub text_in_notes: u32 = 1
+    pub split: u32 = 50
+    pub date_w: u32 = 130
+    pub type_w: u32 = 120
+    pub size_w: u32 = 80
+    pub column_order: u32 = 0
+    pub conflict: u32 = 0
+    pub verify: u32 = 0
+    pub speed: u32 = 0
+    pub quick_key: u32 = 1
+    pub updates: u32 = 1
+    pub language: u32 = 0
+    pub wheel: u32 = 0
+    pub stripes: u32 = 0
+    pub row_lines: u32 = 0
+    pub status_bar: u32 = 1
+    pub view: u32 = 0
+    pub show_pinned: u32 = 1
+    pub show_drives: u32 = 1
+    pub show_bin: u32 = 1
+    pub dot_files: u32 = 1
+    pub text_size: u32 = 1
+    pub col_date: u32 = 1
+    pub col_type: u32 = 1
+    pub col_size: u32 = 1
+    pub theme: u32 = 0
+    pub date_format: u32 = 0
+    pub clock: u32 = 0
+}
+
+pub fn Prefs.get(p: Prefs, o: Opt) -> u32 {
+    match o {
+        .Glass => p.glass
+        .Opacity => p.opacity
+        .Density => p.density
+        .Hidden => p.hidden
+        .Extensions => p.extensions
+        .FoldersFirst => p.folders_first
+        .SingleClick => p.single_click
+        .ConfirmDelete => p.confirm_delete
+        .Thumbnails => p.thumbnails
+        .Details => p.details
+        .DetailsSize => p.details_size
+        .Autoplay => p.autoplay
+        .Muted => p.muted
+        .Volume => p.volume
+        .StartLast => p.start_last
+        .Sidebar => p.sidebar
+        .Dual => p.dual
+        .SortKey => p.sort_key
+        .SortDesc => p.sort_desc
+        .TextInNotes => p.text_in_notes
+        .Split => p.split
+        .DateW => p.date_w
+        .TypeW => p.type_w
+        .SizeW => p.size_w
+        .ColumnOrder => p.column_order
+        .Conflict => p.conflict
+        .Verify => p.verify
+        .Speed => p.speed
+        .QuickKey => p.quick_key
+        .Updates => p.updates
+        .Language => p.language
+        .Wheel => p.wheel
+        .Stripes => p.stripes
+        .RowLines => p.row_lines
+        .StatusBar => p.status_bar
+        .View => p.view
+        .ShowPinned => p.show_pinned
+        .ShowDrives => p.show_drives
+        .ShowBin => p.show_bin
+        .DotFiles => p.dot_files
+        .TextSize => p.text_size
+        .ColDate => p.col_date
+        .ColType => p.col_type
+        .ColSize => p.col_size
+        .Theme => p.theme
+        .DateFormat => p.date_format
+        .Clock => p.clock
+    }
+}
+
+pub fn Prefs.set(mut p: Prefs, o: Opt, v: u32) {
+    match o {
+        .Glass => p.glass = v
+        .Opacity => p.opacity = v
+        .Density => p.density = v
+        .Hidden => p.hidden = v
+        .Extensions => p.extensions = v
+        .FoldersFirst => p.folders_first = v
+        .SingleClick => p.single_click = v
+        .ConfirmDelete => p.confirm_delete = v
+        .Thumbnails => p.thumbnails = v
+        .Details => p.details = v
+        .DetailsSize => p.details_size = v
+        .Autoplay => p.autoplay = v
+        .Muted => p.muted = v
+        .Volume => p.volume = v
+        .StartLast => p.start_last = v
+        .Sidebar => p.sidebar = v
+        .Dual => p.dual = v
+        .SortKey => p.sort_key = v
+        .SortDesc => p.sort_desc = v
+        .TextInNotes => p.text_in_notes = v
+        .Split => p.split = v
+        .DateW => p.date_w = v
+        .TypeW => p.type_w = v
+        .SizeW => p.size_w = v
+        .ColumnOrder => p.column_order = v
+        .Conflict => p.conflict = v
+        .Verify => p.verify = v
+        .Speed => p.speed = v
+        .QuickKey => p.quick_key = v
+        .Updates => p.updates = v
+        .Language => p.language = v
+        .Wheel => p.wheel = v
+        .Stripes => p.stripes = v
+        .RowLines => p.row_lines = v
+        .StatusBar => p.status_bar = v
+        .View => p.view = v
+        .ShowPinned => p.show_pinned = v
+        .ShowDrives => p.show_drives = v
+        .ShowBin => p.show_bin = v
+        .DotFiles => p.dot_files = v
+        .TextSize => p.text_size = v
+        .ColDate => p.col_date = v
+        .ColType => p.col_type = v
+        .ColSize => p.col_size = v
+        .Theme => p.theme = v
+        .DateFormat => p.date_format = v
+        .Clock => p.clock = v
+    }
+}
+
+fn opt_name(o: Opt) -> str {
+    match o {
+        .Glass => "glass"
+        .Opacity => "opacity"
+        .Density => "density"
+        .Hidden => "hidden"
+        .Extensions => "extensions"
+        .FoldersFirst => "folders_first"
+        .SingleClick => "single_click"
+        .ConfirmDelete => "confirm_delete"
+        .Thumbnails => "thumbnails"
+        .Details => "details"
+        .DetailsSize => "details_size"
+        .Autoplay => "autoplay"
+        .Muted => "muted"
+        .Volume => "volume"
+        .StartLast => "start_last"
+        .Sidebar => "sidebar"
+        .Dual => "dual"
+        .SortKey => "sort_key"
+        .SortDesc => "sort_desc"
+        .TextInNotes => "text_in_notes"
+        .Split => "split"
+        .DateW => "date_w"
+        .TypeW => "type_w"
+        .SizeW => "size_w"
+        .ColumnOrder => "column_order"
+        .Conflict => "conflict"
+        .Verify => "verify"
+        .Speed => "speed"
+        .QuickKey => "quick_key"
+        .Updates => "updates"
+        .Language => "language"
+        .Wheel => "wheel"
+        .Stripes => "stripes"
+        .RowLines => "row_lines"
+        .StatusBar => "status_bar"
+        .View => "view"
+        .ShowPinned => "show_pinned"
+        .ShowDrives => "show_drives"
+        .ShowBin => "show_bin"
+        .DotFiles => "dot_files"
+        .TextSize => "text_size"
+        .ColDate => "col_date"
+        .ColType => "col_type"
+        .ColSize => "col_size"
+        .Theme => "theme"
+        .DateFormat => "date_format"
+        .Clock => "clock"
+    }
+}
+
+fn all_opts() -> Vec<Opt> {
+    let out: Vec<Opt> = []
+    out.push(.Glass)
+    out.push(.Opacity)
+    out.push(.Density)
+    out.push(.Hidden)
+    out.push(.Extensions)
+    out.push(.FoldersFirst)
+    out.push(.SingleClick)
+    out.push(.ConfirmDelete)
+    out.push(.Thumbnails)
+    out.push(.Details)
+    out.push(.DetailsSize)
+    out.push(.Autoplay)
+    out.push(.Muted)
+    out.push(.Volume)
+    out.push(.StartLast)
+    out.push(.Sidebar)
+    out.push(.Dual)
+    out.push(.SortKey)
+    out.push(.SortDesc)
+    out.push(.TextInNotes)
+    out.push(.Split)
+    out.push(.DateW)
+    out.push(.TypeW)
+    out.push(.SizeW)
+    out.push(.ColumnOrder)
+    out.push(.Conflict)
+    out.push(.Verify)
+    out.push(.Speed)
+    out.push(.QuickKey)
+    out.push(.Updates)
+    out.push(.Language)
+    out.push(.Wheel)
+    out.push(.Stripes)
+    out.push(.RowLines)
+    out.push(.StatusBar)
+    out.push(.View)
+    out.push(.ShowPinned)
+    out.push(.ShowDrives)
+    out.push(.ShowBin)
+    out.push(.DotFiles)
+    out.push(.TextSize)
+    out.push(.ColDate)
+    out.push(.ColType)
+    out.push(.ColSize)
+    out.push(.Theme)
+    out.push(.DateFormat)
+    out.push(.Clock)
+    out
+}
+
+pub fn Prefs.text(p: Prefs) -> str {
+    let out = ""
+    for o in all_opts() { out.push("${opt_name(o)}=${p.get(o)}\n") }
+    out
+}
+
+pub fn Prefs.parse(mut p: Prefs, text: str) {
+    for line in text.split("\n") {
+        for o in all_opts() {
+            let head = "${opt_name(o)}="
+            if !line.starts_with(head) { continue }
+            let value: u32 = 0
+            let digits = line.trim()
+            let ok = digits.len() > head.len() && digits.len() < head.len() + 4
+            for k in head.len()..digits.len() {
+                let c = digits.byte(k)
+                if c >= '0' && c <= '9' { value = value * 10 + (c - '0').to_u32() } else { ok = false }
+            }
+            if ok { p.set(o, value) }
+        }
+    }
+}

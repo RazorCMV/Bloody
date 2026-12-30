@@ -1,0 +1,226 @@
+namespace bloodynotes
+
+pub const PLAIN: u8 = 0
+pub const KEYWORD: u8 = 1
+pub const TEXTUAL: u8 = 2
+pub const COMMENT: u8 = 3
+pub const NUMBER: u8 = 4
+pub const TYPE: u8 = 5
+pub const CALL: u8 = 6
+
+pub const IN_CODE: u8 = 0
+pub const IN_COMMENT: u8 = 1
+pub const IN_LONG: u8 = 2
+pub const IN_TAG: u8 = 3
+
+pub const LOOK_BACK: u64 = 16384
+
+pub struct Lang {
+    pub line: str = ""
+    pub open: str = ""
+    pub close: str = ""
+    pub long_open: str = ""
+    pub long_close: str = ""
+    pub quotes: str = "\"'"
+    pub words: str = ""
+    pub short_char: bool = false
+    pub any_case: bool = false
+    pub markup: bool = false
+}
+
+pub fn lang_of(path: str) -> str {
+    let low = path.lower().replace("\\", "/")
+    let folders = low.split("/")
+    let name = folders[folders.len() - 1].clone()
+    if name == "dockerfile" || name == "containerfile" { return "dockerfile" }
+    if name == "makefile" || name == "gnumakefile" { return "make" }
+    if name == "cmakelists.txt" { return "cmake" }
+    let parts = name.split(".")
+    if parts.len() < 2 { return "" }
+    let ext = parts[parts.len() - 1].clone()
+    let known = " c h cpp cc cxx hpp hh ino cs java js jsx mjs cjs ts tsx blood rs go zig dart swift kt kts php py pyw rb lua luau json jsonc html htm xml xaml svg csproj vue css scss less sh bash zsh ps1 psm1 bat cmd sql yaml yml toml ini cfg conf properties scala sc groovy gradle m mm fs fsx fsi ml mli hs elm ex exs erl hrl clj cljs edn lisp lsp el scm rkt r jl pl pm nim cr v sv vh vhd vhdl asm s nasm glsl hlsl vert frag comp shader fx metal wgsl cuda sol proto graphql gql tf hcl nix cmake mk mak f f90 f95 pas pp vb vbs ahk au3 tex sty reg gd coffee svelte astro resx props targets sln plist "
+    if known.contains(" $ext ") { ext } else { "" }
+}
+
+const C_WORDS: str = " auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false nullptr NULL class public private protected virtual override template typename namespace using new delete this throw try catch constexpr operator friend include define ifdef ifndef endif pragma "
+
+pub fn lang(ext: str) -> Lang {
+    let c = Lang { line: "//", open: "/*", close: "*/" }
+    match ext {
+        "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" | "hh" | "ino" => Lang { words: C_WORDS, ..c }
+        "cs" => Lang { words: " abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach get goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly record ref return sbyte sealed set short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while yield ", ..c }
+        "java" => Lang { words: " abstract assert boolean break byte case catch char class const continue default do double else enum extends final finally float for if implements import instanceof int interface long native new null package private protected public record return short static super switch synchronized this throw throws transient true false try var void volatile while ", ..c }
+        "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" => Lang { quotes: "\"'", long_open: "`", long_close: "`", words: " abstract any as async await boolean break case catch class const continue debugger declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let new null number of private protected public readonly return set static string super switch this throw true try type typeof undefined unknown var void while with yield ", ..c }
+        "blood" => Lang { short_char: true, words: " as assert break const continue defer effect else enum false fn for handler if impl in let loop match mut move namespace needs priv provide pub resume return shared static struct test trait true try type use where while with foreign perform and or not is self Self bool u8 u16 u32 u64 usize i8 i16 i32 i64 f32 f64 str ", ..c }
+        "rs" => Lang { short_char: true, words: " as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while bool u8 u16 u32 u64 usize i8 i16 i32 i64 isize f32 f64 str char ", ..c }
+        "go" => Lang { long_open: "`", long_close: "`", words: " break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil int string bool byte rune error float64 int64 uint ", ..c }
+        "zig" => Lang { open: "", words: " align and anytype asm break catch comptime const continue defer else enum errdefer error export extern false fn for if inline null or orelse packed pub return struct suspend switch test true try undefined union unreachable var volatile while u8 u32 u64 i32 usize bool void ", ..c }
+        "dart" | "swift" | "kt" | "kts" => Lang { words: " abstract as async await break case catch class const continue data default defer do else enum extension extends false final finally for fun func guard if implements import in init interface is let new nil null object override package private protected public return self static struct super switch this throw true try val var void when where while ", ..c }
+        "php" => Lang { words: " abstract and array as break case catch class clone const continue declare default do echo else elseif enum extends false final finally fn for foreach function global if implements include instanceof interface isset match namespace new null or private protected public readonly require return static switch this throw trait true try unset use var while yield ", ..c }
+        "py" | "pyw" => Lang { line: "#", long_open: "\"\"\"", long_close: "\"\"\"", words: " False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return self try while with yield ", }
+        "rb" => Lang { line: "#", words: " BEGIN END alias and begin break case class def defined? do else elsif end ensure false for if in module next nil not or redo require rescue retry return self super then true undef unless until when while yield attr_accessor puts ", }
+        "lua" | "luau" => Lang { line: "--", open: "--[[", close: "]]", long_open: "[[", long_close: "]]", words: " and break continue do else elseif end export false for function goto if in local nil not or repeat return then true type until while self ", }
+        "json" | "jsonc" => Lang { line: "//", open: "/*", close: "*/", quotes: "\"", words: " true false null " }
+        "html" | "htm" | "xml" | "xaml" | "svg" | "csproj" | "vue" | "svelte" | "astro" | "resx" | "props" | "targets" | "plist" => Lang { open: "<!--", close: "-->", markup: true }
+        "css" | "scss" | "less" => Lang { line: if ext == "css" { "" } else { "//" }, open: "/*", close: "*/", words: " important media keyframes import from to and not hover focus active root " }
+        "sh" | "bash" | "zsh" => Lang { line: "#", words: " break case continue do done elif else esac exit export fi for function if in local readonly return set shift source then trap unset until while echo cd " }
+        "ps1" | "psm1" => Lang { line: "#", open: "<#", close: "#>", any_case: true, words: " begin break catch class continue data do dynamicparam else elseif end exit filter finally for foreach from function if in param process return switch throw trap try until using while true false null " }
+        "bat" | "cmd" => Lang { line: "rem REM ::", quotes: "\"", any_case: true, words: " call cd cls copy del dir do echo else endlocal errorlevel exist exit for goto if in mkdir move not pause popd pushd rem ren rmdir set setlocal shift start title " }
+        "sql" => Lang { line: "--", open: "/*", close: "*/", any_case: true, words: " add all alter and as asc between by case check column constraint create database default delete desc distinct drop else end exists foreign from full group having in index inner insert into is join key left like limit not null on or order outer primary references right select set table then top union unique update values view when where int varchar text " }
+        "yaml" | "yml" | "toml" => Lang { line: "#", words: " true false null yes no on off " }
+        "scala" | "sc" | "groovy" | "gradle" => Lang { words: " abstract as assert break case catch class continue def do else enum extends false final finally for given if implicit import in interface lazy match new null object override package private protected return sealed static super switch this throw trait true try type val var while with yield ", ..c }
+        "m" | "mm" => Lang { words: "${C_WORDS}id self super nil YES NO BOOL interface implementation end property selector import ", ..c }
+        "fs" | "fsx" | "fsi" | "ml" | "mli" => Lang { line: "//", open: "(*", close: "*)", quotes: "\"", words: " abstract and as assert begin class default do done downto else end exception extern false for fun function if in inherit inline interface internal lazy let match member module mutable namespace new not null of open or override private public rec return sig static struct then to true try type val when while with yield " }
+        "hs" | "elm" => Lang { line: "--", open: "{-", close: "-}", short_char: true, words: " as case class data default deriving do else exposing forall hiding if import in infix instance let module newtype of port qualified then type where " }
+        "ex" | "exs" => Lang { line: "#", long_open: "\"\"\"", long_close: "\"\"\"", words: " after alias and case catch cond def defmacro defmodule defp defstruct do else end false fn for if import in nil not or quote raise receive require rescue true try unless unquote use when with " }
+        "erl" | "hrl" => Lang { line: "%", words: " after and begin case catch cond end fun if let not of or receive try when export module define include " }
+        "clj" | "cljs" | "edn" | "lisp" | "lsp" | "el" | "scm" | "rkt" => Lang { line: ";", quotes: "\"", words: " def defn defun defmacro define lambda let if cond when unless do fn loop recur ns require setq progn quote nil true false t " }
+        "r" => Lang { line: "#", words: " break else for function if in next repeat return while TRUE FALSE NULL NA Inf NaN library require " }
+        "jl" => Lang { line: "#", open: "#=", close: "=#", words: " abstract baremodule begin break catch const continue do else elseif end export false finally for function global if import let local macro module mutable quote return struct true try using while " }
+        "pl" | "pm" => Lang { line: "#", words: " die do else elsif for foreach if last local my next our package print require return sub unless until use while " }
+        "nim" => Lang { line: "#", open: "#[", close: "]#", long_open: "\"\"\"", long_close: "\"\"\"", short_char: true, words: " and as block break case const continue converter defer discard elif else end enum except false finally for from func if import in include iterator let macro method mod nil not object of or proc raise ref result return template true try tuple type var when while yield " }
+        "cr" | "gd" | "coffee" => Lang { line: "#", words: " abstract and as await begin break case class const continue def do elif else elsif end enum extends false for func if in is match module next nil not null onready or pass private require return self signal static struct super then true unless until var when while yield " }
+        "v" | "sv" | "vh" => Lang { words: " always always_comb always_ff assign begin bit case default else end endcase endfunction endmodule for function generate genvar if initial inout input integer localparam logic module negedge or output parameter posedge reg return signed typedef wire while fn mut pub struct import ", ..c }
+        "vhd" | "vhdl" => Lang { line: "--", any_case: true, short_char: true, words: " all and architecture begin case component constant downto else elsif end entity for generate generic if in inout is library map not of or out port process signal then to type use variable wait when while with " }
+        "asm" | "s" | "nasm" => Lang { line: "; #", any_case: true, words: " mov lea push pop add sub mul imul div idiv inc dec and or xor not shl shr cmp test jmp je jne jz jnz jg jl ja jb call ret nop int syscall section global extern db dw dd dq byte word dword qword ptr eax ebx ecx edx esi edi esp ebp rax rbx rcx rdx rsi rdi rsp rbp " }
+        "glsl" | "hlsl" | "vert" | "frag" | "comp" | "shader" | "fx" | "metal" | "wgsl" | "cuda" => Lang { words: "${C_WORDS}uniform varying attribute in out inout vec2 vec3 vec4 mat3 mat4 float2 float3 float4 float4x4 sampler2D Texture2D cbuffer fn let var kernel vertex fragment ", ..c }
+        "sol" => Lang { words: " abstract address bool bytes bytes32 calldata constant constructor contract delete else emit enum error event external false for function if immutable import indexed interface internal is library mapping memory modifier new override payable pragma private public pure require return returns solidity storage string struct this true uint uint256 view virtual while ", ..c }
+        "proto" | "graphql" | "gql" => Lang { line: if ext == "proto" { "//" } else { "#" }, words: " bool bytes double enum extend float fragment import input int32 int64 interface message mutation oneof option optional package query repeated returns rpc scalar schema service string subscription syntax type uint32 uint64 union " }
+        "tf" | "hcl" | "nix" => Lang { line: "# //", open: "/*", close: "*/", words: " data else false for if in inherit let locals module null output provider rec resource terraform then true variable with " }
+        "cmake" => Lang { line: "#", any_case: true, words: " add_executable add_library add_subdirectory cmake_minimum_required else elseif endforeach endfunction endif foreach function if include install message option project set target_include_directories target_link_libraries " }
+        "make" | "mk" | "mak" => Lang { line: "#", words: " define else endef endif export ifdef ifeq ifndef ifneq include override " }
+        "dockerfile" => Lang { line: "#", any_case: true, words: " add arg cmd copy entrypoint env expose from healthcheck label run shell user volume workdir as " }
+        "f" | "f90" | "f95" => Lang { line: "!", any_case: true, words: " allocate call case character complex contains cycle do else elseif end enddo endif exit function if implicit integer intent logical module none print program real return select stop subroutine then type use while write " }
+        "pas" | "pp" => Lang { line: "//", open: "{", close: "}", quotes: "'", any_case: true, words: " and array begin boolean case char class const constructor destructor div do downto else end except false finally for function if implementation in integer interface mod nil not of or procedure program property record repeat result set string then to true try type unit until uses var while with " }
+        "vb" | "vbs" => Lang { line: "'", quotes: "\"", any_case: true, words: " and as boolean byref byval call case class const dim do each else elseif end exit false for friend function get if imports in integer is loop me module namespace new next not nothing or private property protected public return select set shared static step string structure sub then to true try until while with " }
+        "ahk" | "au3" => Lang { line: ";", any_case: true, words: " and break case continue else false for func function global gui if local loop msgbox not or return send sleep static switch then true until while winactivate " }
+        "tex" | "sty" => Lang { line: "%", quotes: "\"", words: "" }
+        "reg" | "sln" => Lang { line: ";", quotes: "\"", words: " dword hex Project EndProject Global EndGlobal " }
+        _ => Lang { line: "# ;", words: " true false yes no on off " }
+    }
+}
+
+fn starts(b: [u8], i: u64, word: str) -> bool {
+    let w = std.bytes.of_str(word)
+    let n = w.len()
+    if n == 0 || i + n > b.len() { return false }
+    for k in 0..n { if b[i + k] != w[k] { return false } }
+    true
+}
+
+fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128 }
+fn digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+fn comment_at(l: Lang, b: [u8], i: u64) -> bool {
+    if l.line.is_empty() { return false }
+    for mark in l.line.split(" ") {
+        if starts(b, i, mark.clone()) {
+            let n = std.bytes.of_str(mark).len()
+            let first = std.bytes.of_str(mark)[0]
+            if !letter(first) { return true }
+            let before = i == 0 || b[i - 1] == ' '
+            let after = i + n >= b.len() || b[i + n] == ' '
+            if before && after { return true }
+        }
+    }
+    false
+}
+
+fn shade(mut out: Vec<u8>, from: u64, to: u64, class: u8) {
+    for k in from..to { if k < out.len() { out[k] = class } }
+}
+
+pub fn colour_line(l: Lang, b: [u8], start: u8, mut out: Vec<u8>) -> u8 {
+    let n = b.len()
+    out.clear()
+    for _ in 0..n { out.push(PLAIN) }
+    let state = start
+    let i: u64 = 0
+    while i < n {
+        if state == IN_COMMENT || state == IN_LONG {
+            let close = if state == IN_COMMENT { l.close.clone() } else { l.long_close.clone() }
+            let class = if state == IN_COMMENT { COMMENT } else { TEXTUAL }
+            if starts(b, i, close.clone()) {
+                let end = i + std.bytes.of_str(close).len()
+                shade(mut out, i, end, class)
+                i = end
+                state = IN_CODE
+            } else {
+                out[i] = class
+                i += 1
+            }
+            continue
+        }
+        let c = b[i]
+        // The block comment first: Lua's opens with its line comment.
+        if starts(b, i, l.open.clone()) {
+            let end = i + std.bytes.of_str(l.open).len()
+            shade(mut out, i, end, COMMENT)
+            i = end
+            state = IN_COMMENT
+            continue
+        }
+        if comment_at(l, b, i) {
+            shade(mut out, i, n, COMMENT)
+            break
+        }
+        if starts(b, i, l.long_open.clone()) {
+            let end = i + std.bytes.of_str(l.long_open).len()
+            shade(mut out, i, end, TEXTUAL)
+            i = end
+            state = IN_LONG
+            continue
+        }
+        if l.markup {
+            if c == '<' {
+                state = IN_TAG
+                i += 1
+                if i < n && (b[i] == '/' || b[i] == '!' || b[i] == '?') { i += 1 }
+                let from = i
+                while i < n && (letter(b[i]) || digit(b[i]) || b[i] == '-' || b[i] == ':' || b[i] == '.') { i += 1 }
+                shade(mut out, from, i, KEYWORD)
+                continue
+            }
+            if c == '>' { state = IN_CODE }
+            if state != IN_TAG {
+                i += 1
+                continue
+            }
+        }
+        if c == '"' || (c == '\'' && std.bytes.of_str(l.quotes).len() > 1) {
+            let j = i + 1
+            while j < n && b[j] != c { j += if b[j] == '\\' { 2 } else { 1 } }
+            if c == '\'' && l.short_char && (j >= n || j - i > 5) {
+                i += 1
+                continue
+            }
+            let end = if j < n { j + 1 } else { n }
+            shade(mut out, i, end, TEXTUAL)
+            i = end
+            continue
+        }
+        if digit(c) {
+            let j = i
+            while j < n && (digit(b[j]) || letter(b[j]) || b[j] == '.') { j += 1 }
+            shade(mut out, i, j, NUMBER)
+            i = j
+            continue
+        }
+        if letter(c) {
+            let j = i
+            while j < n && (letter(b[j]) || digit(b[j])) { j += 1 }
+            let word: Vec<u8> = []
+            for k in i..j { word.push(b[k]) }
+            let name = std.text.from_utf8_lossy(word.view_of())
+            let key = if l.any_case { name.lower() } else { name }
+            if l.words.contains(" $key ") { shade(mut out, i, j, KEYWORD) }
+            else if j < n && b[j] == '(' { shade(mut out, i, j, CALL) }
+            else if c >= 'A' && c <= 'Z' && !l.markup { shade(mut out, i, j, TYPE) }
+            i = j
+            continue
+        }
+        i += 1
+    }
+    for k in 1..n { if b[k] == ' ' && out[k] == PLAIN { out[k] = out[k - 1] } }
+    state
+}

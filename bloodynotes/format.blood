@@ -1,0 +1,704 @@
+namespace bloodynotes
+
+const BLOCK_LIMIT: u64 = 1048576
+pub const RICH_LIMIT: u64 = 4194304
+
+@derive(Copy, Eq)
+pub enum ListKind {
+    Bullet
+    Number
+}
+
+pub fn Doc.line_from(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    let floor = if pos > BLOCK_LIMIT { pos - BLOCK_LIMIT } else { 0 }
+    match d.last_nl(floor, pos) {
+        .Some(n) => n + 1
+        .None => floor
+    }
+}
+
+pub fn Doc.line_to(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    match d.first_nl(pos, u64_min(d.len, pos + BLOCK_LIMIT)) {
+        .Some(n) => if n > pos && d.byte(n - 1) == '\r' { n - 1 } else { n }
+        .None => u64_min(d.len, pos + BLOCK_LIMIT)
+    }
+}
+
+fn Doc.text(d: Doc, from: u64, to: u64) -> str needs { bloodynotes.Native } {
+    let b = d.read(from, to - from)
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+fn Doc.put(mut d: Doc, from: u64, to: u64, text: str) needs { bloodynotes.Native } {
+    let b = std.bytes.of_str(text)
+    let add: Vec<Piece> = []
+    let n = b.len()
+    if n > 0 {
+        let at = bloodynotes.Native.append(d.h, b.view_of())
+        if at == NONE { return }
+        add.push(Piece { src: 1, start: at, len: n })
+    }
+    d.replace(from, to - from, add)
+}
+
+fn Doc.eol(d: Doc) -> str { if d.crlf { "\r\n" } else { "\n" } }
+
+fn mark(c: u8) -> str {
+    let b: Vec<u8> = []
+    b.push(c)
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+fn word(b: [u8]) -> str { std.text.from_utf8_lossy(b) }
+
+fn chars_of(s: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for c in std.bytes.of_str(s) { out.push(c) }
+    out
+}
+
+pub fn Doc.settled(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if d.rich && pos < d.len && is_line_mark(d.byte(pos)) && (pos == 0 || d.byte(pos - 1) == '\n') { pos + 1 } else { pos }
+}
+
+fn Doc.over(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    let at = pos
+    for _ in 0..4096u64 {
+        if at >= d.len { break }
+        let c = d.byte(at)
+        if c == M_URL {
+            let rest = d.read(at, 2048)
+            let k: u64 = 1
+            while k < rest.len() && rest[k] != M_END { k += 1 }
+            at += k + 1
+        } else if c >= 1 && c <= 6 {
+            at += 1
+        } else {
+            break
+        }
+    }
+    at
+}
+
+fn Doc.under(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    let at = pos
+    for _ in 0..4096u64 {
+        if at == 0 { break }
+        let c = d.byte(at - 1)
+        if c == M_END {
+            let back = u64_min(at, 2048)
+            let rest = d.read(at - back, back)
+            let k = rest.len()
+            while k > 0 && rest[k - 1] != M_URL { k -= 1 }
+            at = at - back + (if k > 0 { k - 1 } else { 0 })
+        } else if c >= 1 && c <= 6 {
+            at -= 1
+        } else {
+            break
+        }
+    }
+    at
+}
+
+pub fn Doc.right_of(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if !d.rich { return d.next_char(pos) }
+    let at = d.over(pos)
+    if at >= d.len { return at }
+    d.settled(d.next_char(at))
+}
+
+pub fn Doc.left_of(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if !d.rich { return d.prev_char(pos) }
+    let at = d.under(pos)
+    if at > 0 && is_line_mark(d.byte(at - 1)) && (at == 1 || d.byte(at - 2) == '\n') { at -= 1 }
+    if at == 0 { return d.settled(0) }
+    d.settled(d.prev_char(at))
+}
+
+fn Doc.tidy(mut d: Doc) needs { bloodynotes.Native } {
+    let at = d.cursor
+    if at > 0 && at < d.len {
+        let c = d.byte(at - 1)
+        if c >= 1 && c <= 3 && d.byte(at) == c { d.put(at - 1, at + 1, "") }
+    }
+}
+
+pub fn Doc.delete_range(mut d: Doc, from: u64, to: u64) needs { bloodynotes.Native } {
+    if to <= from { return }
+    let keep: Vec<u8> = []
+    if d.rich && to - from <= BLOCK_LIMIT {
+        let gone = d.read(from, to - from)
+        let breaks = false
+        for c in gone { if c == '\n' { breaks = true } }
+        if !breaks { for c in gone { if c == M_CELL || c == M_ROW { keep.push(c) } } }
+        for m in [M_BOLD, M_ITALIC, M_STRIKE] {
+            let odd = false
+            for c in gone { if c == m { odd = !odd } }
+            if odd { keep.push(m) }
+        }
+    }
+    d.put(from, to, word(keep.view_of()))
+    d.cursor = from
+    d.anchor = from
+}
+
+pub fn Doc.backspace(mut d: Doc) needs { bloodynotes.Native } {
+    let at = d.cursor
+    if !d.rich {
+        d.delete_range(d.prev_char(at), at)
+        return
+    }
+    let q = d.under(at)
+    if q == 0 { return }
+    let c = d.byte(q - 1)
+    if c == M_CELL || c == M_ROW {
+        let from = d.line_from(at)
+        let to = d.line_to(at)
+        let empty = true
+        for b in d.read(from, to - from) { if !is_mark(b) { empty = false } }
+        if empty {
+            d.put(from, to, "")
+            d.cursor = from
+        } else if c == M_CELL {
+            d.cursor = q - 1
+        }
+        d.anchor = d.cursor
+        d.typing = false
+        return
+    }
+    if is_line_mark(c) {
+        d.put(q - 1, q, "")
+        return
+    }
+    let p = d.prev_char(q)
+    d.delete_range(p, q)
+    d.tidy()
+}
+
+pub fn Doc.delete_forward(mut d: Doc) needs { bloodynotes.Native } {
+    let at = d.cursor
+    let q = if d.rich { d.over(at) } else { at }
+    if q >= d.len || (d.rich && d.byte(q) == M_CELL) { return }
+    let next = d.next_char(q)
+    if d.rich && d.byte(q) == '\r' || d.byte(q) == '\n' {
+        if d.rich && next < d.len && is_line_mark(d.byte(next)) { next += 1 }
+    }
+    d.delete_range(q, next)
+    if d.rich { d.tidy() }
+}
+
+fn Doc.picked_lines(d: Doc) -> Option<(u64, u64, Vec<str>)> needs { bloodynotes.Native } {
+    let (a, b) = d.selection()
+    let from = d.line_from(a)
+    let end = if b > a && b > 0 && d.byte(b - 1) == '\n' { b - 1 } else { b }
+    let to = d.line_to(end)
+    if to < from || to - from > BLOCK_LIMIT { return .None }
+    let lines: Vec<str> = []
+    for l in d.text(from, to).split("\n") { lines.push(l.replace("\r", "").clone()) }
+    .Some((from, to, lines))
+}
+
+fn Doc.put_lines(mut d: Doc, from: u64, to: u64, lines: Vec<str>) needs { bloodynotes.Native } {
+    let out = ""
+    for i in 0..lines.len() {
+        if i > 0 { out.push(d.eol()) }
+        out.push(lines[i])
+    }
+    d.put(from, to, out)
+    d.cursor = from + std.bytes.of_str(out).len()
+    d.anchor = if lines.len() > 1 { d.settled(from) } else { d.cursor }
+}
+
+fn tail(s: str, from: u64) -> str { if from >= s.len() { "" } else { s[from..s.len()].clone() } }
+
+fn indent_of(s: str) -> u64 {
+    let n: u64 = 0
+    while n < s.len() && s.byte(n) == ' ' { n += 1 }
+    n
+}
+
+fn marker_len(s: str, at: u64) -> (u64, bool, u64) {
+    if at + 3 < s.len() && s.byte(at) == 0xE2 && s.byte(at + 1) == 0x80 && s.byte(at + 2) == 0xA2 && s.byte(at + 3) == ' ' { return (4, false, 0) }
+    if at + 1 < s.len() && (s.byte(at) == '-' || s.byte(at) == '*') && s.byte(at + 1) == ' ' { return (2, false, 0) }
+    let i = at
+    let number: u64 = 0
+    while i < s.len() && i < at + 9 && s.byte(i) >= '0' && s.byte(i) <= '9' {
+        number = number * 10 + (s.byte(i) - '0').to_u64()
+        i += 1
+    }
+    if i > at && i + 1 < s.len() && s.byte(i) == '.' && s.byte(i + 1) == ' ' { return (i + 2 - at, true, number) }
+    (0, false, 0)
+}
+
+fn without_heading(s: str) -> str {
+    if s.len() > 0 && s.byte(0) >= M_HEAD && s.byte(0) < M_HEAD + 6 { tail(s, 1) } else { s.clone() }
+}
+
+fn is_row_line(s: str) -> bool { s.len() > 0 && s.byte(0) == M_ROW }
+
+pub fn Doc.heading(mut d: Doc, level: u64) needs { bloodynotes.Native } {
+    if d.picked_lines() is .Some(picked) {
+        let (from, to, lines) = picked
+        let out: Vec<str> = []
+        for l in lines {
+            if is_row_line(l) {
+                out.push(l.clone())
+                continue
+            }
+            let plain = without_heading(l)
+            let head = if level == 0 { "" } else { mark(M_HEAD + (level - 1).to_u8()) }
+            out.push("$head$plain")
+        }
+        d.put_lines(from, to, out)
+    }
+}
+
+pub fn Doc.list(mut d: Doc, kind: ListKind) needs { bloodynotes.Native } {
+    if d.picked_lines() is .Some(picked) {
+        let (from, to, lines) = picked
+        let all = true
+        for l in lines {
+            let (n, numbered, _) = marker_len(l, indent_of(l))
+            if n == 0 || numbered != (kind == .Number) { all = false }
+        }
+        let out: Vec<str> = []
+        let number: u64 = 1
+        for l in lines {
+            if is_row_line(l) {
+                out.push(l.clone())
+                continue
+            }
+            let plain = without_heading(l)
+            let at = indent_of(plain)
+            let (n, _, _) = marker_len(plain, at)
+            let lead = plain[0..at].clone()
+            let rest = tail(plain, at + n)
+            if all { out.push("$lead$rest") }
+            else if kind == .Bullet { out.push("$lead• $rest") }
+            else {
+                out.push("$lead$number. $rest")
+                number += 1
+            }
+        }
+        d.put_lines(from, to, out)
+    }
+}
+
+pub fn Doc.indent(mut d: Doc, deeper: bool) needs { bloodynotes.Native } {
+    if d.picked_lines() is .Some(picked) {
+        let (from, to, lines) = picked
+        let out: Vec<str> = []
+        for l in lines {
+            if is_row_line(l) {
+                out.push(l.clone())
+                continue
+            }
+            let plain = without_heading(l)
+            let head = if plain.len() < l.len() { l[0..1].clone() } else { "" }
+            let at = indent_of(plain)
+            let moved = if deeper { "  $plain" } else { tail(plain, if at > 2 { 2 } else { at }) }
+            out.push("$head$moved")
+        }
+        d.put_lines(from, to, out)
+    }
+}
+
+pub fn stripped(b: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let url = false
+    for c in b {
+        if c == M_URL { url = true }
+        if c == M_CELL { out.push('\t') }
+        if c == M_BREAK { out.push('\n') }
+        if !url && !is_mark(c) { out.push(c) }
+        if c == M_END { url = false }
+    }
+    out
+}
+
+pub fn Doc.clear_format(mut d: Doc) needs { bloodynotes.Native } {
+    if d.picked_lines() is .Some(picked) {
+        let (from, to, lines) = picked
+        let out: Vec<str> = []
+        for l in lines {
+            let b = chars_of(l)
+            if is_row_line(l) {
+                let kept: Vec<u8> = []
+                for c in b { if !(c >= 1 && c <= 3) { kept.push(c) } }
+                out.push(word(kept.view_of()))
+                continue
+            }
+            let text = word(stripped(b.view_of()).view_of())
+            let at = indent_of(text)
+            let (n, _, _) = marker_len(text, at)
+            out.push(if n > 0 { tail(text, at + n) } else { text })
+        }
+        d.put_lines(from, to, out)
+    }
+}
+
+pub fn Doc.style(mut d: Doc, m: u8) needs { bloodynotes.Native } {
+    let (a, b) = d.selection()
+    let bit = style_bit(m)
+    if b - a > BLOCK_LIMIT { return }
+    if a == b {
+        let from = d.line_from(a)
+        let on = false
+        for c in d.read(from, a - from) {
+            if c == m { on = !on }
+            if c == M_CELL { on = false }
+        }
+        if on && a < d.len && d.byte(a) == m {
+            if a > 0 && d.byte(a - 1) == m { d.put(a - 1, a + 1, "") }
+            else { d.cursor = a + 1 }
+        } else {
+            d.put(a, a, "${mark(m)}${mark(m)}")
+            d.cursor = a + 1
+        }
+        d.anchor = d.cursor
+        return
+    }
+    let from = d.line_from(a)
+    let to = d.line_to(if d.byte(b - 1) == '\n' { b - 1 } else { b })
+    if to < from || to - from > BLOCK_LIMIT { return }
+    let text = d.read(from, to - from)
+    let chars: Vec<u8> = []
+    let styles: Vec<u8> = []
+    let inside: Vec<bool> = []
+    let on: u8 = 0
+    let url = false
+    let all = true
+    for i in 0..text.len() {
+        let c = text[i]
+        if c >= 1 && c <= 3 {
+            on = on ^ style_bit(c)
+            continue
+        }
+        if c == M_CELL || c == '\n' || c == '\r' { on = 0 }
+        if c == M_URL { url = true }
+        let at = from + i
+        let picked = at >= a && at < b && !url && !is_mark(c) && c != '\n' && c != '\r'
+        if picked && on & bit == 0 { all = false }
+        if c == M_END { url = false }
+        chars.push(c)
+        styles.push(on)
+        inside.push(picked)
+    }
+    let out: Vec<u8> = []
+    let now: u8 = 0
+    let first: u64 = 0
+    let last: u64 = 0
+    let found = false
+    for i in 0..chars.len() {
+        let want = styles[i]
+        if inside[i] { want = if all { want & (7 ^ bit) } else { want | bit } }
+        if chars[i] == M_CELL || chars[i] == '\r' || chars[i] == '\n' { want = 0 }
+        if chars[i] >= 4 && chars[i] <= 6 { want = now }
+        for k in [M_STRIKE, M_ITALIC, M_BOLD] {
+            if (now ^ want) & style_bit(k) != 0 { out.push(k) }
+        }
+        now = want
+        if inside[i] {
+            if !found { first = out.len() }
+            found = true
+        }
+        out.push(chars[i])
+        if inside[i] { last = out.len() }
+    }
+    for k in [M_STRIKE, M_ITALIC, M_BOLD] {
+        if now & style_bit(k) != 0 { out.push(k) }
+    }
+    d.put(from, to, word(out.view_of()))
+    if found {
+        d.anchor = from + first
+        d.cursor = from + last
+    }
+}
+
+pub fn Doc.link(mut d: Doc, url: str) needs { bloodynotes.Native } {
+    let (a, b) = d.selection()
+    if b - a > 4096 { return }
+    let text = if a == b { url.clone() } else { word(stripped(d.read(a, b - a).view_of()).view_of()) }
+    d.put(a, b, "${mark(M_LINK)}$text${mark(M_URL)}$url${mark(M_END)}")
+}
+
+pub fn Doc.enter(mut d: Doc, lists: bool, indent: bool) needs { bloodynotes.Native } {
+    let (a, b) = d.selection()
+    if a != b {
+        d.delete_range(a, b)
+        a = d.cursor
+    }
+    let from = d.line_from(a)
+    let near = a - from < 65536
+    let line: Vec<u8> = if near { d.read(from, a - from) } else { [] }
+    if d.rich && is_row(line.view_of()) {
+        d.put(a, a, mark(M_BREAK))
+        d.cursor = a + 1
+        d.anchor = d.cursor
+        return
+    }
+    if d.rich && line.len() == 1 && is_line_mark(line[0]) && d.line_to(a) > a {
+        d.put(from, from, d.eol())
+        d.cursor = d.cursor + 1
+        d.anchor = d.cursor
+        return
+    }
+    let text = word(line.view_of())
+    let plain = without_heading(text)
+    let at = indent_of(plain)
+    let (n, numbered, number) = marker_len(plain, at)
+    if lists && n > 0 && at + n == plain.len() && d.line_to(a) == a {
+        d.put(from, a, "")
+        return
+    }
+    let lead = if indent || (lists && n > 0) { plain[0..at].clone() } else { "" }
+    if lists && n > 0 { lead.push(if numbered { "${number + 1}. " } else { plain[at..at + n].clone() }) }
+    let shut = ""
+    if d.rich {
+        for m in [M_BOLD, M_ITALIC, M_STRIKE] {
+            let on = false
+            for c in line { if c == m { on = !on } }
+            if on { shut.push(mark(m)) }
+        }
+    }
+    let reopen = shut.clone()
+    d.put(a, a, "$shut${d.eol()}$lead$reopen")
+}
+
+fn row_line(cells: Vec<str>) -> str {
+    let out = mark(M_ROW)
+    for i in 0..cells.len() {
+        if i > 0 { out.push(mark(M_CELL)) }
+        out.push(cells[i])
+    }
+    out
+}
+
+fn cells_of(line: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let inner = tail(line, 1)
+    let b = chars_of(inner)
+    let cell: Vec<u8> = []
+    for c in b {
+        if c == M_CELL {
+            out.push(word(cell.view_of()))
+            cell = []
+        } else {
+            cell.push(c)
+        }
+    }
+    out.push(word(cell.view_of()))
+    out
+}
+
+pub fn Doc.insert_table(mut d: Doc, columns: u64, rows: u64) needs { bloodynotes.Native } {
+    let (a, b) = d.selection()
+    let out = ""
+    if a > d.line_from(a) { out.push(d.eol()) }
+    let first = a + std.bytes.of_str(out).len() + 1
+    for _ in 0..rows {
+        let cells: Vec<str> = []
+        for _ in 0..columns { cells.push("") }
+        out.push(row_line(cells))
+        out.push(d.eol())
+    }
+    d.put(a, b, out)
+    d.cursor = first
+    d.anchor = first
+}
+
+@derive(Copy, Eq)
+pub enum TableEdit {
+    RowBelow
+    ColumnRight
+    DeleteRow
+    DeleteColumn
+}
+
+pub fn Doc.in_table(d: Doc) -> bool needs { bloodynotes.Native } {
+    d.rich && d.byte(d.line_from(d.cursor)) == M_ROW
+}
+
+pub fn Doc.next_cell(mut d: Doc, back: bool) needs { bloodynotes.Native } {
+    let at = d.cursor
+    let from = d.line_from(at)
+    let to = d.line_to(at)
+    if back {
+        let k = at
+        while k > from + 1 && d.byte(k - 1) != M_CELL { k -= 1 }
+        if k > from + 1 {
+            d.cursor = k - 1
+        } else if from > 0 {
+            let above = d.line_from(from - 1)
+            if d.byte(above) == M_ROW { d.cursor = d.line_to(above) }
+        }
+    } else {
+        let k = at
+        while k < to && d.byte(k) != M_CELL { k += 1 }
+        if k < to {
+            d.cursor = k + 1
+        } else {
+            let next = match d.first_nl(to, u64_min(d.len, to + 4)) {
+                .Some(n) => n + 1
+                .None => d.len
+            }
+            if next < d.len && d.byte(next) == M_ROW { d.cursor = next + 1 }
+            else {
+                d.table(.RowBelow)
+                return
+            }
+        }
+    }
+    d.anchor = d.cursor
+    d.typing = false
+}
+
+pub fn Doc.table(mut d: Doc, edit: TableEdit) needs { bloodynotes.Native } {
+    if !d.in_table() { return }
+    let here = d.line_from(d.cursor)
+    let from = here
+    for _ in 0..2000u64 {
+        if from == 0 { break }
+        let above = d.line_from(from - 1)
+        if d.byte(above) != M_ROW { break }
+        from = above
+    }
+    let to = d.line_to(here)
+    for _ in 0..2000u64 {
+        let next = match d.first_nl(to, u64_min(d.len, to + 4)) {
+            .Some(n) => n + 1
+            .None => break
+        }
+        if d.byte(next) != M_ROW { break }
+        to = d.line_to(next)
+    }
+    if to - from > BLOCK_LIMIT { return }
+    let row: u64 = 0
+    let col: u64 = 0
+    for c in d.read(from, d.cursor - from) {
+        if c == '\n' {
+            row += 1
+            col = 0
+        }
+        if c == M_CELL { col += 1 }
+    }
+    let rows: Vec<Vec<str>> = []
+    let columns: u64 = 0
+    for l in d.text(from, to).split("\n") {
+        let cells = cells_of(l.replace("\r", "").clone())
+        if cells.len() > columns { columns = cells.len() }
+        rows.push(move cells)
+    }
+    if col >= columns { col = columns - 1 }
+    let out: Vec<str> = []
+    let new_row = row
+    let new_col = col
+    for r in 0..rows.len() {
+        if edit == .DeleteRow && r == row { continue }
+        let cells: Vec<str> = []
+        for c in 0..columns {
+            if edit == .DeleteColumn && c == col { continue }
+            cells.push(if c < rows[r].len() { rows[r][c].clone() } else { "" })
+            if edit == .ColumnRight && c == col { cells.push("") }
+        }
+        if cells.len() > 0 { out.push(row_line(cells)) }
+        if edit == .RowBelow && r == row {
+            let blank: Vec<str> = []
+            for _ in 0..columns { blank.push("") }
+            out.push(row_line(blank))
+            new_row = row + 1
+            new_col = 0
+        }
+    }
+    if edit == .ColumnRight { new_col = col + 1 }
+    if out.len() == 0 {
+        d.put(from, to, "")
+        return
+    }
+    if new_row >= out.len() { new_row = out.len() - 1 }
+    d.put_lines(from, to, out)
+    let at = from
+    for _ in 0..new_row {
+        match d.first_nl(at, d.len) {
+            .Some(n) => at = n + 1
+            .None => break
+        }
+    }
+    at += 1
+    let end = d.line_to(at)
+    let passed: u64 = 0
+    while passed < new_col && at < end {
+        if d.byte(at) == M_CELL { passed += 1 }
+        at += 1
+    }
+    while at < end && d.byte(at) != M_CELL { at += 1 }
+    d.cursor = at
+    d.anchor = at
+}
+
+pub fn Doc.link_under(d: Doc, pos: u64) -> Option<str> needs { bloodynotes.Native } {
+    if !d.rich { return .None }
+    let start = d.row_start(pos)
+    let row = d.row(start)
+    let at = pos - start
+    let open: Option<u64> = .None
+    let url: Vec<u8> = []
+    let reading = false
+    for i in 0..row.bytes.len() {
+        let c = row.bytes[i]
+        if c == M_LINK { open = .Some(i) }
+        else if c == M_URL {
+            reading = true
+            url = []
+        } else if c == M_END {
+            reading = false
+            if open is .Some(from) { if at >= from && at <= i { return .Some(word(url.view_of())) } }
+        } else if reading {
+            url.push(c)
+        }
+    }
+    .None
+}
+
+pub fn Doc.has_marks(d: Doc) -> bool needs { bloodynotes.Native } {
+    if !d.rich { return false }
+    for c in d.read(0, u64_min(d.len, RICH_LIMIT * 2)) { if is_mark(c) { return true } }
+    false
+}
+
+pub fn Doc.export(mut d: Doc, path: str, rtf: bool) -> Saved needs { bloodynotes.Native } {
+    let text = d.read(0, d.len)
+    let bytes = if rtf { to_rtf(text.view_of()) } else { stripped(text.view_of()) }
+    let out = Doc.untitled()
+    out.encoding = if rtf { 0 } else { d.encoding }
+    out.insert(bytes.view_of(), false)
+    let result = out.save(path)
+    bloodynotes.Native.close(out.h)
+    if result == .Done {
+        d.path = path.clone()
+        d.saved_id = d.revision()
+        d.disk_is_orig = false
+        d.foreign = false
+        d.typing = false
+    }
+    result
+}
+
+pub fn Doc.from_rich(mut d: Doc) -> bool needs { bloodynotes.Native } {
+    if !is_rtf(d.path) || d.len > RICH_LIMIT { return false }
+    let raw = d.read(0, d.len)
+    if raw.len() < 5 || raw[0] != '{' || raw[1] != '\\' || raw[2] != 'r' { return false }
+    let text = from_rtf(raw.view_of(), true)
+    let none: Vec<Piece> = []
+    d.replace(0, d.len, none)
+    d.insert(text.view_of(), false)
+    d.rich = true
+    d.crlf = true
+    d.foreign = !is_ours(raw.view_of())
+    d.undo.clear()
+    d.redo.clear()
+    d.saved_id = 0
+    d.cursor = d.settled(0)
+    d.anchor = d.cursor
+    true
+}

@@ -1,0 +1,1689 @@
+namespace bloodynotes
+
+@derive(Copy)
+pub struct Metrics {
+    pub cw: f32 = 8.4
+    pub line_h: f32 = 20.0
+    pub rows: u64 = 30
+    pub cols: u64 = 100
+    pub high: f32 = 600.0
+    pub h1: f32 = 16.0
+    pub h2: f32 = 13.4
+    pub h3: f32 = 11.8
+    pub h4: f32 = 10.5
+    pub h5: f32 = 9.4
+    pub h6: f32 = 8.8
+}
+
+pub fn Metrics.step(m: Metrics, level: u64) -> f32 {
+    match level {
+        1 => m.h1
+        2 => m.h2
+        3 => m.h3
+        4 => m.h4
+        5 => m.h5
+        6 => m.h6
+        _ => m.cw
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Cmd {
+    New
+    Open
+    Save
+    SaveAs
+    SaveAll
+    CloseTab
+    Exit
+    Undo
+    Redo
+    Cut
+    Copy
+    Paste
+    Delete
+    Find
+    FindNext
+    FindPrev
+    Replace
+    ReplaceOne
+    ReplaceAll
+    GoTo
+    SelectAll
+    Stamp
+    ZoomIn
+    ZoomOut
+    ZoomReset
+    Wrap
+    StatusBar
+    MatchCase
+    WholeWord
+    Regex
+    CloseBar
+    NewWindow
+    Print
+    Settings
+    Heading { level: u64 }
+    Bold
+    Italic
+    Strike
+    Link
+    Bulleted
+    Numbered
+    IndentMore
+    IndentLess
+    Table { columns: u64, rows: u64 }
+    RowBelow
+    ColumnRight
+    DeleteRow
+    DeleteColumn
+    ClearFormat
+    Spelling
+    Font { face: u64 }
+    Suggestion { pick: u64 }
+}
+
+@derive(Copy, Eq)
+pub enum MenuKind {
+    File
+    Edit
+    View
+    Context
+    Headings
+    Lists
+    Table
+    Font
+}
+
+@derive(Copy)
+pub struct Menu {
+    pub x: f32
+    pub y: f32
+    pub kind: MenuKind
+}
+
+@derive(Copy, Eq)
+pub enum Bar {
+    None
+    Find
+    Replace
+    GoTo
+    Link
+}
+
+pub enum Msg {
+    Press { x: f32, y: f32, clicks: u32, ctrl: bool, shift: bool, right: bool, at_x: f32, at_y: f32, m: Metrics }
+    Drag { x: f32, y: f32, m: Metrics }
+    Release
+    Scroll { dy: f32, ctrl: bool, sideways: bool, m: Metrics }
+    Type { text: str, m: Metrics }
+    Key { key: ui.KeyIn, ctrl: bool, shift: bool, m: Metrics }
+    ScrollTo { at: f32 }
+    ScrollGrab { y: f32, at: f32, tall: f32, high: f32, span: u64 }
+    ScrollDrag { y: f32 }
+    ScrollDrop
+    AutoScroll
+    SideGrab { x: f32, at: f32, thumb: f32, room: f32, most: u64 }
+    SideDrag { x: f32 }
+    SideDrop
+    TabScroll { by: i64 }
+    TabDrag { at: f32 }
+    TabDown { tab: u64, x: f32, clicks: u32 }
+    TabOver { x: f32 }
+    TabUp
+    RenameTyped { text: str }
+    RenameDone
+    RenameCancel
+    Toggle { opt: u64 }
+    CloseSettings
+    Do { cmd: Cmd }
+    OpenMenu { kind: MenuKind, x: f32 }
+    CloseMenu
+    PickTab { tab: u64 }
+    CloseTabAt { tab: u64 }
+    FindTyped { text: str }
+    ReplaceTyped { text: str }
+    LineTyped { text: str }
+    UrlTyped { text: str }
+    TableHover { columns: u64, rows: u64 }
+    Submit
+    Tick
+    CloseWindow
+    Ignore
+}
+
+pub struct State {
+    pub docs: Vec<Doc> = []
+    pub active: u64 = 0
+    pub menu: Option<Menu> = .None
+    pub bar: Bar = .None
+    pub find: str = ""
+    pub replace: str = ""
+    pub line: str = ""
+    pub match_case: bool = false
+    pub whole_word: bool = false
+    pub regex: bool = false
+    pub count_key: str = ""
+    pub counted: bool = true
+    pub matches: u64 = 0
+    pub match_at: u64 = 0
+    pub wrap: bool = false
+    pub status: bool = true
+    pub zoom: u64 = 100
+    pub metrics: Metrics = Metrics {}
+    pub dragging: bool = false
+    pub wheel: f32 = 0.0
+    pub note: str = ""
+    pub saving: str = ""
+    pub saving_left: u64 = 0
+    pub tab_held: Option<u64> = .None
+    pub renaming: Option<u64> = .None
+    pub rename_text: str = ""
+    pub focused: bool = false
+    pub config: str = ""
+    pub font: u64 = 0
+    pub font_ready: bool = false
+    pub font_applied: u64 = 999
+    pub spell: bool = false
+    pub suggestions: Vec<str> = []
+    pub url: str = ""
+    pub pick_columns: u64 = 0
+    pub pick_rows: u64 = 0
+    pub ln: str = "1"
+    pub col: str = "1"
+    pub status_key: str = ""
+    pub quitting: bool = false
+    pub settings: bool = false
+    pub enter_scroll: bool = false
+    pub lists: bool = true
+    pub auto_indent: bool = true
+    pub restore: bool = true
+    pub single: bool = true
+    pub toolbar: bool = true
+    pub highlight: bool = false
+    pub syntax: bool = true
+    pub grip: bool = false
+    pub grip_at: f32 = 0.0
+    pub grip_tall: f32 = 32.0
+    pub grip_high: f32 = 600.0
+    pub grip_span: u64 = 1
+    pub grip_part: f32 = 0.0
+    pub held_top: u64 = 18446744073709551615
+    pub held_doc: u64 = 0
+    pub drag_x: f32 = 0.0
+    pub drag_y: f32 = 0.0
+    pub bar_origin: f32 = 0.0
+    pub side_origin: f32 = 0.0
+    pub text_left: f32 = 0.0
+    pub text_top: f32 = 0.0
+    pub drag_ns: u64 = 0
+    pub owed: f32 = 0.0
+    pub side_grip: bool = false
+    pub side_at: f32 = 0.0
+    pub side_room: f32 = 1.0
+    pub side_most: u64 = 0
+    pub side_part: f32 = 0.0
+    pub ticks: u64 = 0
+    pub tab_first: u64 = 0
+    pub tab_shown: u64 = 1
+    pub tab_w: u64 = 200
+    pub tab_seen: str = ""
+    pub pressed_link: str = ""
+    pub pressed_at: u64 = 0
+    pub still: u32 = 0
+    pub still_key: str = ""
+    pub prepared_at: u64 = 0
+}
+
+const PAUSE_TICKS: u64 = 25
+const SAVED_TICKS: u64 = 25
+
+fn State.prepare_saves(mut s: State) needs { bloodynotes.Native } {
+    let a = s.active
+    let key = "$a:${s.docs[a].next_id}:${s.docs[a].undo.len()}"
+    if key != s.still_key {
+        s.still_key = key.clone()
+        s.still = 0
+        s.docs[a].discard_prepared()
+        return
+    }
+    // Ticks come every 120 ms. Each prepared save writes the whole file, so only a real pause
+    // starts one: eager ones fill the drive's write cache and make every save slower.
+    if s.still > PAUSE_TICKS { return }
+    s.still += 1
+    if s.still == PAUSE_TICKS {
+        s.prepared_at = s.docs[a].next_id
+        s.docs[a].prepare()
+    }
+}
+
+pub fn editor_id() -> ui.Id { ui.key("root").child("main").child("area") }
+pub fn rename_field() -> ui.Id { ui.key("root").child("main").child("titlearea").child("title").child("renaming").child("name") }
+
+fn State.finish_rename(mut s: State) needs { bloodynotes.Native, std.sys.Fs } {
+    if s.renaming is .None { return }
+    let tab = s.renaming ?? 0
+    s.renaming = .None
+    if tab >= s.docs.len() { return }
+    let name = s.rename_text.trim().clone()
+    if name.is_empty() || name == title_of(s.docs[tab]) { return }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c < 32 || c == '\\' || c == '/' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' {
+            s.note = "A name cannot contain \\ / : * ? \" < > |"
+            return
+        }
+    }
+    let path = s.docs[tab].path.clone()
+    if path.is_empty() {
+        s.docs[tab].name = name.clone()
+        return
+    }
+    if !s.settle(tab) { return }
+    s.docs[tab].discard_prepared()
+    let flat = path.replace("/", "\\")
+    let cut: u64 = 0
+    for i in 0..flat.len() {
+        if flat.byte(i) == '\\' { cut = i + 1 }
+    }
+    let to = flat[0..cut].clone()
+    to.push(name)
+    let a = std.bytes.of_str(path)
+    let b = std.bytes.of_str(to)
+    if bloodynotes.Native.rename(s.docs[tab].h, a.view_of(), b.view_of()) != 1 {
+        s.note = "Could not rename it: is the name already taken?"
+        return
+    }
+    s.docs[tab].path = move to
+    s.save_session()
+}
+
+fn State.drag_tab(mut s: State, x: f32) {
+    if s.tab_held is .None { return }
+    let held = s.tab_held ?? 0
+    let start: f32 = if s.tab_shown < s.docs.len() { 68.0 } else { 38.0 }
+    let step: f32 = s.tab_w.to_f32() + 4.0
+    let slot = s.tab_first + (if x > start { ((x - start) / step).to_u64() } else { 0 })
+    let to = if slot < s.docs.len() { slot } else { s.docs.len() - 1 }
+    while held < to {
+        s.docs.swap(held, held + 1)
+        held += 1
+    }
+    while held > to {
+        s.docs.swap(held, held - 1)
+        held -= 1
+    }
+    s.tab_held = .Some(held)
+    s.active = held
+}
+
+pub fn bar_field() -> ui.Id { ui.key("root").child("main").child("bar").child("first") }
+
+pub fn title_of(d: Doc) -> str {
+    if d.path.is_empty() { return if d.name.is_empty() { "Untitled" } else { d.name.clone() } }
+    let name = ""
+    for part in d.path.replace("/", "\\").split("\\") {
+        if !part.is_empty() { name = part.clone() }
+    }
+    name
+}
+
+pub fn State.start() -> State needs { bloodynotes.Native } {
+    let s = State {}
+    s.docs.push(Doc.untitled())
+    s
+}
+
+pub fn State.wrap_at(s: State) -> u64 {
+    if s.wrap { if s.metrics.cols > 8 { s.metrics.cols - 1 } else { 8 } } else { 0 }
+}
+
+pub fn State.reveal(mut s: State) needs { bloodynotes.Native } {
+    let wrap = s.wrap_at()
+    let a = s.active
+    s.docs[a].reveal(s.metrics.rows, s.metrics.cols, wrap)
+    s.reveal_cell()
+}
+
+pub fn State.open(mut s: State, path: str) needs { bloodynotes.Native } {
+    for i in 0..s.docs.len() {
+        if s.docs[i].path.lower() == path.lower() {
+            s.active = i
+            return
+        }
+    }
+    match Doc.open(path) {
+        .Some(d) => {
+            let _ = d.from_rich()
+            let a = s.active
+            if s.docs[a].path.is_empty() && s.docs[a].len == 0 && !s.docs[a].dirty() {
+                bloodynotes.Native.close(s.docs[a].h)
+                s.docs[a] = d
+            } else {
+                s.docs.push(move d)
+                s.active = s.docs.len() - 1
+            }
+            s.note = ""
+        }
+        .None => s.note = "Could not open $path"
+    }
+}
+
+fn staged(n: u32) -> str needs { bloodynotes.Native } {
+    let bytes: Vec<u8> = []
+    for i in 0..n { bytes.push(bloodynotes.Native.at(i).to_u8()) }
+    std.text.from_utf8_lossy(bytes.view_of())
+}
+
+fn State.save(mut s: State, tab: u64, ask_name: bool) -> bool needs { bloodynotes.Native } {
+    if s.docs[tab].saving is .Some(_) && !s.docs[tab].prepared() { if !s.settle(tab) { return false } }
+    if s.docs[tab].has_marks() || (s.docs[tab].rich && is_rtf(s.docs[tab].path)) { return s.save_formatted(tab, ask_name) }
+    let path = s.docs[tab].path.clone()
+    if ask_name || path.is_empty() {
+        let suggested = std.bytes.of_str(if !path.is_empty() { path.clone() } else if s.docs[tab].name.contains(".") { s.docs[tab].name.clone() } else { "${title_of(s.docs[tab])}.txt" })
+        let n = bloodynotes.Native.dialog(1, suggested.view_of())
+        if n == 0 { return false }
+        path = staged(n)
+    }
+    let result = s.docs[tab].save(path)
+    s.saved(tab, path, result)
+}
+
+fn State.saved(mut s: State, tab: u64, path: str, result: Saved) -> bool needs { bloodynotes.Native } {
+    if result == .NotAnsi {
+        let ask = std.bytes.of_str("This file is saved as ANSI, which cannot hold some of the characters in it. Save it as UTF-8 instead?")
+        if bloodynotes.Native.ask(ask.view_of()) != 1 { return false }
+        s.docs[tab].encoding = 0
+        let again = s.docs[tab].save(path)
+        if again == .Failed {
+            s.note = "Could not save $path"
+            return false
+        }
+        return true
+    }
+    if result == .Failed {
+        s.note = "Could not save $path"
+        return false
+    }
+    s.note = ""
+    if result == .Started { s.show_saving("Saving...", 0) } else { s.show_saving("Saved", SAVED_TICKS) }
+    true
+}
+
+fn State.show_saving(mut s: State, move text: str, ticks: u64) {
+    s.saving = move text
+    s.saving_left = ticks
+}
+
+fn State.settle(mut s: State, tab: u64) -> bool needs { bloodynotes.Native } {
+    if s.docs[tab].saving is .None || s.docs[tab].prepared() { return true }
+    let path = match s.docs[tab].saving {
+        .Some(p) => p.path.clone()
+        .None => ""
+    }
+    let result = s.docs[tab].finish()
+    s.saved(tab, path, result)
+}
+
+fn State.watch_saves(mut s: State) needs { bloodynotes.Native } {
+    if s.saving_left > 0 {
+        s.saving_left -= 1
+        if s.saving_left == 0 { s.saving = "" }
+    }
+    for i in 0..s.docs.len() {
+        if s.docs[i].saving is .None { continue }
+        if s.docs[i].prepared() {
+            if s.docs[i].next_id != s.prepared_at { s.docs[i].discard_prepared() }
+            continue
+        }
+        let done = s.docs[i].progress()
+        if done >= 100 {
+            if !s.settle(i) { s.show_saving("", 0) }
+        } else {
+            s.show_saving("Saving $done%", 0)
+        }
+    }
+}
+
+fn State.may_close(mut s: State, tab: u64) -> bool needs { bloodynotes.Native } {
+    if !s.settle(tab) { return false }
+    if !s.docs[tab].dirty() { return true }
+    s.active = tab
+    let ask = std.bytes.of_str("Do you want to save changes to ${title_of(s.docs[tab])}?")
+    let answer = bloodynotes.Native.ask(ask.view_of())
+    if answer == 1 { return s.save(tab, false) && s.settle(tab) }
+    answer == 2
+}
+
+fn State.save_session(s: State) needs { std.sys.Fs } {
+    if s.config.is_empty() { return }
+    let text = "${s.active}\n"
+    for i in 0..s.docs.len() {
+        if !s.docs[i].path.is_empty() {
+            text.push(s.docs[i].path)
+            text.push("\n")
+        }
+    }
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        std.sys.write_text("${s.config}\\session.txt", text)?
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn State.restore_session(mut s: State) needs { bloodynotes.Native, std.sys.Fs } {
+    if s.config.is_empty() { return }
+    let text = ""
+    try { text = std.sys.Fs.read_text("${s.config}\\session.txt")?.clone() } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    let first = true
+    let active: u64 = 0
+    for line in text.split("\n") {
+        let l = line.trim().clone()
+        if first {
+            first = false
+            active = number(l)
+            continue
+        }
+        if l.is_empty() { continue }
+        let there = false
+        try { there = std.sys.Fs.exists(l)? } catch { std.sys.IoError { .. } => {} }
+        if there { s.open(l) }
+    }
+    s.note = ""
+    if active < s.docs.len() { s.active = active }
+}
+
+fn State.quit(mut s: State, mut cmds: ui.Cmds<Msg>) needs { bloodynotes.Native, std.sys.Fs } {
+    s.save_session()
+    bloodynotes.Native.shutdown()
+    s.quitting = true
+    cmds.quit()
+}
+
+pub fn State.refresh_status(mut s: State) needs { bloodynotes.Native } {
+    let a = s.active
+    let at = s.docs[a].cursor
+    let key = "$a:$at:${s.docs[a].len}:${s.docs[a].next_id}:${s.docs[a].undo.len()}"
+    if key == s.status_key && s.ln != "..." { return }
+    s.status_key = key.clone()
+    s.ln = match s.docs[a].lines_before(at) {
+        .Some(n) => "${n + 1}"
+        .None => "..."
+    }
+    let floor = if at > 65536 { at - 65536 } else { 0 }
+    let start: Option<u64> = match s.docs[a].last_nl(floor, at) {
+        .Some(n) => .Some(n + 1)
+        .None => if floor == 0 { .Some(0) } else { .None }
+    }
+    s.col = match start {
+        .Some(from) => {
+            let bytes = s.docs[a].read(from, at - from)
+            let n: u64 = 1
+            for b in bytes { if (b < 0x80 || b >= 0xC0) && !(s.docs[a].rich && is_mark(b)) { n += 1 } }
+            "$n"
+        }
+        .None => "..."
+    }
+}
+
+fn State.close_tab(mut s: State, tab: u64, mut cmds: ui.Cmds<Msg>) needs { bloodynotes.Native, std.sys.Fs } {
+    if tab >= s.docs.len() || !s.may_close(tab) { return }
+    bloodynotes.Native.close(s.docs[tab].h)
+    let _ = s.docs.remove(tab) ?? Doc { h: 0 }
+    if s.docs.len() == 0 {
+        s.docs.push(Doc.untitled())
+        s.active = 0
+        s.quit(mut cmds)
+        return
+    }
+    if s.active > tab { s.active -= 1 }
+    if s.active >= s.docs.len() { s.active = s.docs.len() - 1 }
+}
+
+fn State.select(mut s: State, from: u64, to: u64) needs { bloodynotes.Native } {
+    let a = s.active
+    s.docs[a].anchor = from
+    s.docs[a].cursor = to
+    s.docs[a].typing = false
+    s.docs[a].goal = .None
+    s.reveal()
+}
+
+pub fn State.find_flags(s: State) -> u32 {
+    (if s.match_case { FIND_CASE } else { 0 }) | (if s.whole_word { FIND_WORD } else { 0 }) | (if s.regex { FIND_REGEX } else { 0 })
+}
+
+fn State.center(mut s: State) needs { bloodynotes.Native } {
+    let a = s.active
+    let wrap = s.wrap_at()
+    let before = s.docs[a].hcol
+    s.reveal()
+    let (row, sub) = s.docs[a].place(s.docs[a].cursor, wrap)
+    let drawn = bloodynotes.Native.rows()
+    let rows = if drawn > 0 { drawn } else { s.metrics.rows }
+    let (top, part) = s.docs[a].step(row, sub, 0 - (rows / 2).to_i64(), wrap)
+    s.docs[a].top = top
+    s.docs[a].sub = part
+    let half = s.metrics.cols / 2
+    if s.docs[a].hcol > before {
+        s.docs[a].hcol += half
+    } else if s.docs[a].hcol < before {
+        s.docs[a].hcol = if s.docs[a].hcol > half { s.docs[a].hcol - half } else { 0 }
+    }
+}
+
+fn State.show_match(mut s: State, at: u64, len: u64) needs { bloodynotes.Native } {
+    let a = s.active
+    s.docs[a].anchor = at
+    s.docs[a].cursor = at + len
+    s.docs[a].typing = false
+    s.docs[a].goal = .None
+    s.note = ""
+    s.center()
+}
+
+fn State.find_step(mut s: State, forward: bool) needs { bloodynotes.Native } {
+    if s.find.is_empty() {
+        s.bar = .Find
+        return
+    }
+    let a = s.active
+    let (from, to) = s.docs[a].selection()
+    let start = if forward { to } else { from }
+    let flags = s.find_flags()
+    let found = s.docs[a].search(s.find, start, forward, flags)
+    let wrapped = found is .None
+    if wrapped { found = s.docs[a].search(s.find, if forward { 0 } else { s.docs[a].len }, forward, flags) }
+    match found {
+        .Some((at, len)) => {
+            s.show_match(at, len)
+            if s.counted && s.matches > 0 {
+                s.match_at = if forward {
+                    if wrapped || s.match_at >= s.matches { 1 } else { s.match_at + 1 }
+                } else {
+                    if wrapped || s.match_at <= 1 { s.matches } else { s.match_at - 1 }
+                }
+            }
+        }
+        .None => s.note = "No results"
+    }
+}
+
+fn State.find_typed(mut s: State) needs { bloodynotes.Native } {
+    s.note = ""
+    let a = s.active
+    if s.find.is_empty() || s.docs[a].len > LIVE_SEARCH_LIMIT { return }
+    let (from, _) = s.docs[a].selection()
+    let flags = s.find_flags()
+    let found = s.docs[a].search(s.find, from, true, flags)
+    if found is .None { found = s.docs[a].search(s.find, 0, true, flags) }
+    match found {
+        .Some((at, len)) => s.show_match(at, len)
+        .None => {
+            s.docs[a].cursor = from
+            s.docs[a].anchor = from
+            s.note = "No results"
+        }
+    }
+}
+
+const LIVE_SEARCH_LIMIT: u64 = 67108864
+
+fn State.count_matches(mut s: State, ms: u32) needs { bloodynotes.Native } {
+    if (s.bar != .Find && s.bar != .Replace) || s.find.is_empty() {
+        s.count_key = ""
+        s.matches = 0
+        s.match_at = 0
+        s.counted = true
+        return
+    }
+    let a = s.active
+    let flags = s.find_flags()
+    let key = "${s.docs[a].h}:${s.docs[a].next_id}:${s.docs[a].undo.len()}:${s.docs[a].len}:$flags:${s.find}"
+    if key != s.count_key {
+        s.count_key = key.clone()
+        let bytes = std.bytes.of_str(s.find)
+        if bloodynotes.Native.pattern(bytes.view_of(), flags) != 1 {
+            s.matches = 0
+            s.match_at = 0
+            s.counted = true
+            s.note = "Not a valid pattern"
+            return
+        }
+        let (from, _) = s.docs[a].selection()
+        bloodynotes.Native.count_start(from)
+        s.counted = false
+    }
+    if s.counted { return }
+    // Another search may have left its own pattern behind.
+    let bytes = std.bytes.of_str(s.find)
+    let _ = bloodynotes.Native.pattern(bytes.view_of(), flags)
+    s.counted = s.docs[a].count_more(ms)
+    s.matches = bloodynotes.Native.count_total()
+    let before = bloodynotes.Native.count_before()
+    s.match_at = if before < s.matches { before + 1 } else { s.matches }
+}
+
+fn State.save_config(s: State) needs { std.sys.Fs } {
+    if s.config.is_empty() { return }
+    let text = "wrap=${if s.wrap { 1u64 } else { 0 }}\nstatus=${if s.status { 1u64 } else { 0 }}\nzoom=${s.zoom}\nfont=${s.font}\nspell=${if s.spell { 1u64 } else { 0 }}\nenter_scroll=${flag(s.enter_scroll)}\nlists=${flag(s.lists)}\nindent=${flag(s.auto_indent)}\nrestore=${flag(s.restore)}\nsingle=${flag(s.single)}\ntoolbar=${flag(s.toolbar)}\nhighlight=${flag(s.highlight)}\nsyntax=${flag(s.syntax)}\n"
+    try {
+        if !std.sys.Fs.exists(s.config)? { std.sys.Fs.create_dir(s.config)? }
+        std.sys.write_text("${s.config}\\settings.ini", text)?
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn State.load_config(mut s: State, dir: str) needs { std.sys.Fs } {
+    s.config = dir.clone()
+    let text = ""
+    try { text = std.sys.Fs.read_text("$dir\\settings.ini")?.clone() } catch {
+        std.sys.IoError { .. } => {}
+        std.Malformed { .. } => {}
+    }
+    for line in text.split("\n") {
+        let l = line.trim()
+        if l == "wrap=1" { s.wrap = true }
+        if l == "status=0" { s.status = false }
+        if l == "spell=1" { s.spell = true }
+        if l == "wrap=0" { s.wrap = false }
+        if l == "enter_scroll=1" { s.enter_scroll = true }
+        if l == "lists=0" { s.lists = false }
+        if l == "indent=0" { s.auto_indent = false }
+        if l == "restore=0" { s.restore = false }
+        if l == "single=0" { s.single = false }
+        if l == "toolbar=0" { s.toolbar = false }
+        if l == "highlight=1" { s.highlight = true }
+        if l == "syntax=0" { s.syntax = false }
+        if l == "font=1" { s.font = 1 }
+        if l == "font=2" { s.font = 2 }
+        if l == "font=3" { s.font = 3 }
+        if l.starts_with("zoom=") {
+            let z: u64 = 0
+            for k in 5..l.len() {
+                let c = l.byte(k)
+                if c >= '0' && c <= '9' && z < 1000 { z = z * 10 + (c - '0').to_u64() }
+            }
+            if z >= 50 && z <= 400 { s.zoom = z }
+        }
+    }
+}
+
+fn number(text: str) -> u64 {
+    let out: u64 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c >= '0' && c <= '9' && out < 1_000_000_000_000 { out = out * 10 + (c - '0').to_u64() }
+    }
+    out
+}
+
+fn State.run(mut s: State, cmd: Cmd, mut cmds: ui.Cmds<Msg>) needs { bloodynotes.Native, std.sys.Fs } {
+    s.menu = .None
+    let a = s.active
+    match cmd {
+        .New => {
+            s.docs.push(Doc.untitled())
+            s.active = s.docs.len() - 1
+        }
+        .Open => {
+            let none = std.bytes.of_str("")
+            let n = bloodynotes.Native.dialog(0, none.view_of())
+            if n > 0 {
+                let path = staged(n)
+                s.open(path)
+            }
+        }
+        .Save => { let _ = s.save(a, false) }
+        .SaveAs => { let _ = s.save(a, true) }
+        .SaveAll => {
+            for i in 0..s.docs.len() {
+                if s.docs[i].dirty() { if !s.save(i, false) { break } }
+            }
+        }
+        .CloseTab => s.close_tab(a, mut cmds)
+        .Exit => {
+            for i in 0..s.docs.len() { if !s.may_close(i) { return } }
+            s.quit(mut cmds)
+        }
+        .Undo => {
+            s.docs[a].undo_one()
+            s.reveal()
+        }
+        .Redo => {
+            s.docs[a].redo_one()
+            s.reveal()
+        }
+        .Cut | .Copy => {
+            let (from, to) = s.docs[a].selection()
+            if from == to { return }
+            s.docs[a].share()
+            let done = if s.docs[a].rich { s.copy_plain(from, to) } else { bloodynotes.Native.copy(s.docs[a].h, from, to - from) == 1 }
+            if !done {
+                s.note = "The selection is too large for the clipboard"
+                return
+            }
+            if cmd == .Cut {
+                s.docs[a].delete_range(from, to)
+                s.reveal()
+            }
+        }
+        .Paste => {
+            let n = bloodynotes.Native.paste(s.docs[a].h)
+            if n == 0 { return }
+            let start = bloodynotes.Native.paste_start()
+            let (from, to) = s.docs[a].selection()
+            let add: Vec<Piece> = []
+            add.push(Piece { src: 1, start, len: n })
+            s.docs[a].replace(from, to - from, add)
+            s.reveal()
+        }
+        .Delete => {
+            let (from, to) = s.docs[a].selection()
+            if from == to { return }
+            s.docs[a].delete_range(from, to)
+            s.reveal()
+        }
+        .SelectAll => {
+            s.docs[a].anchor = 0
+            s.docs[a].cursor = s.docs[a].len
+        }
+        .Stamp => {
+            let text = staged(bloodynotes.Native.stamp())
+            let bytes = std.bytes.of_str(text)
+            s.docs[a].insert(bytes.view_of(), false)
+            s.reveal()
+        }
+        .Find | .Replace | .GoTo => {
+            s.bar = if cmd == .Find { .Find } else if cmd == .Replace { .Replace } else { .GoTo }
+            s.line = ""
+            let (from, to) = s.docs[a].selection()
+            if cmd != .GoTo && to > from && to - from < 200 {
+                let picked = s.docs[a].read(from, to - from)
+                s.find = std.text.from_utf8_lossy(picked.view_of())
+            }
+            cmds.focus(bar_field())
+        }
+        .FindNext => s.find_step(true)
+        .FindPrev => s.find_step(false)
+        .ReplaceOne => {
+            let (from, to) = s.docs[a].selection()
+            let n = std.bytes.of_str(s.find).len()
+            let hit = s.docs[a].search(s.find, from, true, s.find_flags())
+            let selected = match hit {
+                .Some((at, len)) => at == from && len == to - from
+                .None => false
+            }
+            if n > 0 && selected {
+                let with = std.bytes.of_str(s.replace)
+                s.docs[a].insert(with.view_of(), false)
+            }
+            s.find_step(true)
+        }
+        .ReplaceAll => {
+            let count = s.docs[a].replace_matches(s.find, s.replace, s.find_flags())
+            s.note = if count == 0 { "Cannot find \"${s.find}\"" } else { "Replaced $count" }
+            s.reveal()
+        }
+        .ZoomIn => {
+            if s.zoom < 400 { s.zoom += 10 }
+            s.save_config()
+        }
+        .ZoomOut => {
+            if s.zoom > 50 { s.zoom -= 10 }
+            s.save_config()
+        }
+        .ZoomReset => {
+            s.zoom = 100
+            s.save_config()
+        }
+        .Wrap => {
+            s.wrap = !s.wrap
+            for i in 0..s.docs.len() {
+                s.docs[i].sub = 0
+                s.docs[i].hcol = 0
+            }
+            s.reveal()
+            s.save_config()
+        }
+        .StatusBar => {
+            s.status = !s.status
+            s.save_config()
+        }
+        .MatchCase => {
+            s.match_case = !s.match_case
+            s.find_typed()
+        }
+        .WholeWord => {
+            s.whole_word = !s.whole_word
+            s.find_typed()
+        }
+        .Regex => {
+            s.regex = !s.regex
+            s.find_typed()
+        }
+        .CloseBar => {
+            s.bar = .None
+            s.note = ""
+        }
+        .NewWindow => bloodynotes.Native.new_window()
+        .Print => {
+            s.docs[a].share()
+            let name = std.bytes.of_str(title_of(s.docs[a]))
+            bloodynotes.Native.printing(s.docs[a].h)
+            let result = bloodynotes.Native.print(name.view_of())
+            if result == 1 { s.note = "Too large to print (the limit is 16 MB)" }
+            if result == 2 { s.note = "Printing failed" }
+        }
+        .Settings => s.settings = true
+        .Spelling => {
+            s.spell = !s.spell
+            s.save_config()
+        }
+        .Font { face } => {
+            s.font = face
+            s.save_config()
+        }
+        .Suggestion { pick } => {
+            if pick < s.suggestions.len() {
+                let word = std.bytes.of_str(s.suggestions[pick])
+                s.docs[a].insert(word.view_of(), false)
+                s.reveal()
+            }
+        }
+        .Link => {
+            if !s.make_rich() { return }
+            s.bar = .Link
+            s.url = ""
+            cmds.focus(bar_field())
+        }
+        _ => {
+            if !s.make_rich() { return }
+            match cmd {
+                .Heading { level } => s.docs[a].heading(level)
+                .Bold => s.docs[a].style(M_BOLD)
+                .Italic => s.docs[a].style(M_ITALIC)
+                .Strike => s.docs[a].style(M_STRIKE)
+                .Bulleted => s.docs[a].list(.Bullet)
+                .Numbered => s.docs[a].list(.Number)
+                .IndentMore => s.docs[a].indent(true)
+                .IndentLess => s.docs[a].indent(false)
+                .Table { columns, rows } => s.docs[a].insert_table(columns, rows)
+                .RowBelow => s.docs[a].table(.RowBelow)
+                .ColumnRight => s.docs[a].table(.ColumnRight)
+                .DeleteRow => s.docs[a].table(.DeleteRow)
+                .DeleteColumn => s.docs[a].table(.DeleteColumn)
+                .ClearFormat => s.docs[a].clear_format()
+                _ => {}
+            }
+            s.reveal()
+        }
+    }
+}
+
+fn State.move_to(mut s: State, to: u64, keep: bool) needs { bloodynotes.Native } {
+    let a = s.active
+    let at = s.docs[a].settled(to)
+    s.docs[a].cursor = at
+    if !keep { s.docs[a].anchor = at }
+    s.docs[a].typing = false
+    s.docs[a].goal = .None
+    s.reveal()
+}
+
+fn State.vertical(mut s: State, by: i64, keep: bool) needs { bloodynotes.Native } {
+    if s.cell_move(by, keep) { return }
+    let a = s.active
+    let wrap = s.wrap_at()
+    let col = match s.docs[a].goal {
+        .Some(c) => c
+        .None => s.docs[a].column(s.docs[a].cursor, wrap)
+    }
+    let (row, sub) = s.docs[a].place(s.docs[a].cursor, wrap)
+    let (to_row, to_sub) = s.docs[a].step(row, sub, by, wrap)
+    let to = s.docs[a].pos_at(to_row, to_sub, col, wrap)
+    s.move_to(to, keep)
+    s.docs[a].goal = .Some(col)
+}
+
+fn State.key(mut s: State, key: ui.KeyIn, ctrl: bool, shift: bool, mut cmds: ui.Cmds<Msg>) needs { bloodynotes.Native, std.sys.Fs } {
+    let a = s.active
+    let at = s.docs[a].cursor
+    let (from, to) = s.docs[a].selection()
+    let wrap = s.wrap_at()
+    let page = if s.metrics.rows > 1 { s.metrics.rows.to_i64() - 1 } else { 1 }
+    match key {
+        .Left => {
+            let to_pos = if !shift && !ctrl && from != to { from } else if ctrl { s.docs[a].word_left(at) } else { s.docs[a].left_of(at) }
+            s.move_to(to_pos, shift)
+        }
+        .Right => {
+            let to_pos = if !shift && !ctrl && from != to { to } else if ctrl { s.docs[a].word_right(at) } else { s.docs[a].right_of(at) }
+            s.move_to(to_pos, shift)
+        }
+        .Up => s.vertical(-1, shift)
+        .Down => s.vertical(1, shift)
+        .PageUp => s.vertical(0 - page, shift)
+        .PageDown => s.vertical(page, shift)
+        .Home => {
+            let (row, sub) = s.docs[a].place(at, wrap)
+            let to_pos = if ctrl { 0 } else { s.docs[a].pos_at(row, sub, 0, wrap) }
+            s.move_to(to_pos, shift)
+        }
+        .End => {
+            let (row, sub) = s.docs[a].place(at, wrap)
+            let to_pos = if ctrl { s.docs[a].len } else { s.docs[a].pos_at(row, sub, 1_000_000_000, wrap) }
+            s.move_to(to_pos, shift)
+        }
+        .Backspace | .Delete => {
+            if key == .Delete && shift && from != to {
+                s.run(.Cut, mut cmds)
+                return
+            }
+            if from != to { s.docs[a].delete_range(from, to) }
+            else if key == .Backspace {
+                if ctrl { s.docs[a].delete_range(s.docs[a].word_left(at), at) } else { s.docs[a].backspace() }
+            } else {
+                if ctrl { s.docs[a].delete_range(at, s.docs[a].word_right(at)) } else { s.docs[a].delete_forward() }
+            }
+            s.reveal()
+        }
+        .Enter => {
+            s.docs[a].enter(s.lists, s.auto_indent)
+            s.reveal()
+            if s.enter_scroll {
+                let (row, sub) = s.docs[a].place(s.docs[a].cursor, wrap)
+                if row > s.docs[a].top {
+                    let (x, y) = s.docs[a].step(s.docs[a].top, s.docs[a].sub, 1, wrap)
+                    s.docs[a].top = x
+                    s.docs[a].sub = y
+                }
+            }
+        }
+        .Tab | .Space => {
+            if key == .Tab && s.docs[a].in_table() {
+                s.docs[a].next_cell(shift)
+                s.reveal()
+                return
+            }
+            let text = std.bytes.of_str(if key == .Tab { "\t" } else { " " })
+            s.docs[a].insert(text.view_of(), key == .Space)
+            s.reveal()
+        }
+        .Insert => {
+            if ctrl { s.run(.Copy, mut cmds) } else if shift { s.run(.Paste, mut cmds) }
+        }
+        .Escape => s.run(.CloseBar, mut cmds)
+        .F { n } => {
+            if n == 3 { s.run(if shift { .FindPrev } else { .FindNext }, mut cmds) }
+            if n == 5 { s.run(.Stamp, mut cmds) }
+        }
+        .Char { ch } => {
+            if !ctrl { return }
+            let cmd: Option<Cmd> = match ch {
+                'a' | 'A' => .Some(.SelectAll)
+                'c' | 'C' => .Some(.Copy)
+                'x' | 'X' => .Some(.Cut)
+                'v' | 'V' => .Some(.Paste)
+                'z' | 'Z' => .Some(if shift { .Redo } else { .Undo })
+                'y' | 'Y' => .Some(.Redo)
+                'f' | 'F' => .Some(.Find)
+                'h' | 'H' => .Some(.Replace)
+                'g' | 'G' => .Some(.GoTo)
+                's' | 'S' => .Some(if shift { .SaveAs } else { .Save })
+                'o' | 'O' => .Some(.Open)
+                'n' | 'N' => .Some(if shift { .NewWindow } else { .New })
+                't' | 'T' => .Some(.New)
+                'b' | 'B' => .Some(.Bold)
+                'i' | 'I' => .Some(.Italic)
+                'k' | 'K' => .Some(.Link)
+                'p' | 'P' => .Some(.Print)
+                'w' | 'W' => .Some(.CloseTab)
+                '=' | '+' => .Some(.ZoomIn)
+                '-' => .Some(.ZoomOut)
+                '0' => .Some(.ZoomReset)
+                ',' => .Some(.Settings)
+                _ => .None
+            }
+            if cmd is .Some(c) { s.run(c, mut cmds) }
+        }
+        .Hotkey { id: _ } => {}
+    }
+}
+
+fn State.hit(s: State, x: f32, y: f32) -> u64 needs { bloodynotes.Native } {
+    let a = s.active
+    let wrap = s.wrap_at()
+    if y < 0.0 {
+        let (row, sub) = s.docs[a].step(s.docs[a].top, s.docs[a].sub, -1, wrap)
+        return s.docs[a].pos_at(row, sub, 0, wrap)
+    }
+    let lines = s.docs[a].screen(wrap, s.metrics.cols, s.metrics.high, s.metrics.line_h)
+    let n = lines.len()
+    if n == 0 { return 0 }
+    let i: u64 = 0
+    while i + 1 < n && y >= lines[i].y + lines[i].h { i += 1 }
+    let col: f32 = (x - TEXT_PAD) / s.metrics.step(lines[i].level)
+    let off = lines[i].off_at(if col < 0.0 { 0.0 } else { col })
+    let pos = lines[i].row + off
+    // The end of a wrapped line belongs to the line after it: stay on this one.
+    if !lines[i].last && off >= lines[i].to && lines[i].to > lines[i].from { s.docs[a].prev_char(lines[i].row + lines[i].to) } else { pos }
+}
+
+pub const TEXT_PAD: f32 = 10.0
+
+pub fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { bloodynotes.Native, std.sys.Fs } {
+    if msg is .Tick { s.ticks += 1 } else { s.ticks = 0 }
+    if s.renaming is .Some(_) {
+        let leaves: bool = match msg {
+            .Press { .. } | .TabDown { .. } | .PickTab { tab: _ } | .CloseTabAt { tab: _ } | .Do { cmd: _ } | .OpenMenu { .. } => true
+            _ => false
+        }
+        if leaves { s.finish_rename() }
+    }
+    match msg {
+        .Press { x, y, clicks, ctrl, shift, right, at_x, at_y, m } => {
+            s.metrics = m
+            s.menu = .None
+            let pos = s.hit(x, y)
+            let a = s.active
+            let (from, to) = s.docs[a].selection()
+            s.pressed_link = ""
+            if ctrl && !right {
+                let url = s.docs[a].link_under(pos) ?? (s.docs[a].address_at(pos) ?? "")
+                if !url.is_empty() {
+                    open_link(url)
+                    return
+                }
+            }
+            if !right && !shift && clicks == 1 {
+                s.pressed_link = s.docs[a].link_under(pos) ?? ""
+                s.pressed_at = s.docs[a].settled(pos)
+            }
+            if right {
+                if pos < from || pos > to || from == to { s.move_to(pos, false) }
+                s.suggestions = []
+                if s.spell {
+                    let (p, q) = s.docs[a].word_at(pos)
+                    let word = s.docs[a].read(p, q - p)
+                    if q > p && bloodynotes.Native.spell(word.view_of()) > 0 {
+                        let found = staged(bloodynotes.Native.suggest(word.view_of()))
+                        for w in found.split("\n") { if !w.is_empty() { s.suggestions.push(w.clone()) } }
+                        if s.suggestions.len() > 0 { s.select(p, q) }
+                    }
+                }
+                s.menu = .Some(Menu { x: at_x, y: at_y, kind: .Context })
+            } else if clicks == 2 {
+                let (p, q) = s.docs[a].word_at(pos)
+                s.select(p, q)
+            } else if clicks >= 3 {
+                let start = s.docs[a].row_start(pos)
+                let end = s.docs[a].next_row(start) ?? s.docs[a].len
+                s.select(start, end)
+            } else {
+                s.move_to(pos, shift)
+                s.dragging = true
+                s.drag_x = x
+                s.drag_y = y
+                s.text_left = pointer_x(x) - x
+                s.text_top = pointer_y(y) - y
+            }
+        }
+        .Drag { x, y, m } => {
+            if !s.dragging { return }
+            s.metrics = m
+            s.drag_x = pointer_x(x + s.text_left) - s.text_left
+            s.drag_y = pointer_y(y + s.text_top) - s.text_top
+            let pos = s.hit(s.drag_x, s.drag_y)
+            s.move_to(pos, true)
+        }
+        .AutoScroll => s.auto_scroll()
+        .Release => {
+            s.dragging = false
+            let a = s.active
+            if !s.pressed_link.is_empty() && s.docs[a].cursor == s.pressed_at && s.docs[a].anchor == s.pressed_at {
+                open_link(s.pressed_link)
+            }
+            s.pressed_link = ""
+        }
+        .TabDrag { at } => {
+            let n = s.docs.len()
+            if n > s.tab_shown {
+                let first: f32 = at * n.to_f32() - s.tab_shown.to_f32() / 2.0 + 0.5
+                let most = n - s.tab_shown
+                s.tab_first = if first < 0.0 { 0 } else { u64_min(first.to_u64(), most) }
+            }
+        }
+        .TabScroll { by } => {
+            if by < 0 { s.tab_first = if s.tab_first > 0 { s.tab_first - 1 } else { 0 } }
+            else if s.tab_first + s.tab_shown < s.docs.len() { s.tab_first += 1 }
+        }
+        .Scroll { dy, ctrl, sideways, m } => {
+            s.metrics = m
+            if ctrl {
+                if dy < 0.0 { s.run(.ZoomIn, mut cmds) } else if dy > 0.0 { s.run(.ZoomOut, mut cmds) }
+                return
+            }
+            let a = s.active
+            if sideways {
+                let longest: u64 = if s.wrap { 0 } else { bloodynotes.Native.longest(s.docs[s.active].h) }
+                let widest = u64_max(s.widest(), longest)
+                let most = if widest + 4 > s.metrics.cols { widest + 4 - s.metrics.cols } else { 0 }
+                if dy > 0.0 { s.docs[a].hcol = u64_min(s.docs[a].hcol + 6, most) }
+                else { s.docs[a].hcol = if s.docs[a].hcol > 6 { s.docs[a].hcol - 6 } else { 0 } }
+                return
+            }
+            let travel: f32 = s.wheel + dy
+            let lines = (travel / s.metrics.line_h).to_i64()
+            s.wheel = travel - lines.to_f32() * s.metrics.line_h
+            if lines == 0 { return }
+            s.scroll_lines(lines)
+        }
+        .Type { text, m } => {
+            s.metrics = m
+            let a = s.active
+            let bytes = std.bytes.of_str(text)
+            s.docs[a].insert(bytes.view_of(), true)
+            s.reveal()
+        }
+        .Key { key, ctrl, shift, m } => {
+            s.metrics = m
+            s.key(key, ctrl, shift, mut cmds)
+        }
+        .ScrollTo { at } => {
+            let a = s.active
+            let part: f32 = if at < 0.0 { 0.0 } else if at > 1.0 { 1.0 } else { at }
+            let pos = (part.to_f64() * s.docs[a].len.to_f64()).to_u64()
+            s.docs[a].top = s.docs[a].row_start(if pos > s.docs[a].len { s.docs[a].len } else { pos })
+            s.docs[a].sub = 0
+        }
+        .ScrollGrab { y, at, tall, high, span } => {
+            s.bar_origin = pointer_y(y) - y
+            s.grip = true
+            s.grip_part = if high > tall { at / (high - tall) } else { 0.0 }
+            s.grip_tall = tall
+            s.grip_high = high
+            s.grip_span = span
+            if y >= at && y <= at + tall {
+                s.grip_at = y - at
+            } else {
+                s.grip_at = tall / 2.0
+                s.drag_bar(y)
+            }
+        }
+        .ScrollDrag { y } => if s.grip { s.drag_bar(pointer_y(y + s.bar_origin) - s.bar_origin) }
+        .ScrollDrop => {
+            if s.grip && bloodynotes.Native.mouse_y() != 0 { s.drag_bar(pointer_y(0.0) - s.bar_origin) }
+            s.grip = false
+        }
+        .SideGrab { x, at, thumb, room, most } => {
+            s.side_origin = pointer_x(x) - x
+            s.side_grip = true
+            s.side_room = room
+            s.side_most = most
+            s.side_part = if room > 0.0 { (at - 4.0) / room } else { 0.0 }
+            if x >= at && x <= at + thumb {
+                s.side_at = x - at
+            } else {
+                s.side_at = thumb / 2.0
+                s.drag_side(x)
+            }
+        }
+        .SideDrag { x } => if s.side_grip { s.drag_side(pointer_x(x + s.side_origin) - s.side_origin) }
+        .SideDrop => {
+            if s.side_grip && bloodynotes.Native.mouse_x() != 0 { s.drag_side(pointer_x(0.0) - s.side_origin) }
+            s.side_grip = false
+        }
+        .Toggle { opt } => s.toggle(opt)
+        .CloseSettings => {
+            s.settings = false
+            cmds.focus(editor_id())
+        }
+        .Do { cmd } => s.run(cmd, mut cmds)
+        .OpenMenu { kind, x } => {
+            let open = if s.menu is .Some(m) { m.kind == kind } else { false }
+            s.pick_columns = 0
+            s.pick_rows = 0
+            s.menu = if open { .None } else { .Some(Menu { x, y: 78.0, kind }) }
+        }
+        .CloseMenu => s.menu = .None
+        .PickTab { tab } => {
+            if tab < s.docs.len() {
+                s.active = tab
+                s.menu = .None
+                s.note = ""
+                cmds.focus(editor_id())
+            }
+        }
+        .CloseTabAt { tab } => s.close_tab(tab, mut cmds)
+        .TabDown { tab, x: _, clicks } => {
+            if tab >= s.docs.len() { return }
+            s.active = tab
+            s.menu = .None
+            s.note = ""
+            if clicks >= 2 {
+                s.tab_held = .None
+                s.renaming = .Some(tab)
+                s.rename_text = title_of(s.docs[tab])
+                cmds.focus(rename_field())
+            } else {
+                s.tab_held = .Some(tab)
+                cmds.focus(editor_id())
+            }
+        }
+        .TabOver { x } => s.drag_tab(x)
+        .TabUp => {
+            s.tab_held = .None
+            s.save_session()
+        }
+        .RenameTyped { text } => s.rename_text = text.clone()
+        .RenameDone => {
+            s.finish_rename()
+            cmds.focus(editor_id())
+        }
+        .RenameCancel => {
+            s.renaming = .None
+            cmds.focus(editor_id())
+        }
+        .FindTyped { text } => {
+            s.find = text.clone()
+            s.find_typed()
+        }
+        .ReplaceTyped { text } => s.replace = text.clone()
+        .LineTyped { text } => s.line = text.clone()
+        .UrlTyped { text } => s.url = text.clone()
+        .TableHover { columns, rows } => {
+            s.pick_columns = columns
+            s.pick_rows = rows
+        }
+        .Submit => {
+            if s.bar == .Link {
+                if s.url.is_empty() { return }
+                let a = s.active
+                s.docs[a].link(s.url)
+                s.bar = .None
+                s.reveal()
+                cmds.focus(editor_id())
+            } else if s.bar == .GoTo {
+                let want = number(s.line)
+                if want == 0 { return }
+                let a = s.active
+                match s.docs[a].line_start(want) {
+                    .Some(pos) => {
+                        s.bar = .None
+                        s.move_to(pos, false)
+                        cmds.focus(editor_id())
+                    }
+                    .None => s.note = "Still counting lines, try again in a moment"
+                }
+            } else {
+                s.find_step(true)
+            }
+        }
+        .Tick => {
+            bloodynotes.Native.theme_look()
+            if !s.focused {
+                s.focused = true
+                cmds.focus(editor_id())
+            }
+            s.watch_saves()
+            s.prepare_saves()
+            s.count_matches(12)
+            let n = bloodynotes.Native.drops()
+            if n > 0 {
+                for path in staged(n).split("\n") {
+                    if !path.is_empty() {
+                        let p = path.clone()
+                        s.open(p)
+                    }
+                }
+            }
+        }
+        .CloseWindow => s.run(.Exit, mut cmds)
+        .Ignore => {}
+    }
+    if !s.quitting {
+        s.refresh_status()
+        s.count_matches(4)
+    }
+}
+
+fn flag(on: bool) -> u64 { if on { 1 } else { 0 } }
+
+pub struct Switch {
+    pub title: str
+    pub note: str
+    pub on: bool
+}
+
+pub fn switches(s: State) -> Vec<Switch> {
+    let out: Vec<Switch> = []
+    out.push(Switch { title: "Scroll with the new line", note: "Enter keeps the line you type on where it is", on: s.enter_scroll })
+    out.push(Switch { title: "Word wrap", note: "Long lines fold instead of scrolling sideways", on: s.wrap })
+    out.push(Switch { title: "Continue lists", note: "Enter starts the next bullet or number", on: s.lists })
+    out.push(Switch { title: "Keep the indent", note: "A new line starts under the one above", on: s.auto_indent })
+    out.push(Switch { title: "Highlight the current line", note: "A band behind the line with the cursor", on: s.highlight })
+    out.push(Switch { title: "Formatting toolbar", note: "Headings, lists, styles, links and tables", on: s.toolbar })
+    out.push(Switch { title: "Status bar", note: "Line, column, size and encoding", on: s.status })
+    out.push(Switch { title: "Spelling", note: "Underline words Windows does not know", on: s.spell })
+    out.push(Switch { title: "Reopen tabs", note: "Start with the files that were open", on: s.restore })
+    out.push(Switch { title: "One window", note: "Files opened from outside join the open window", on: s.single })
+    out.push(Switch { title: "Syntax colours", note: "Colour code files by their ending", on: s.syntax })
+    out
+}
+
+fn State.toggle(mut s: State, opt: u64) needs { std.sys.Fs } {
+    match opt {
+        0 => s.enter_scroll = !s.enter_scroll
+        1 => s.wrap = !s.wrap
+        2 => s.lists = !s.lists
+        3 => s.auto_indent = !s.auto_indent
+        4 => s.highlight = !s.highlight
+        5 => s.toolbar = !s.toolbar
+        6 => s.status = !s.status
+        7 => s.spell = !s.spell
+        8 => s.restore = !s.restore
+        9 => s.single = !s.single
+        10 => s.syntax = !s.syntax
+        _ => {}
+    }
+    s.save_config()
+}
+
+fn State.widest(s: State) -> u64 needs { bloodynotes.Native } {
+    let a = s.active
+    let widest: u64 = 0
+    for l in s.docs[a].screen(s.wrap_at(), s.metrics.cols, s.metrics.high, s.metrics.line_h) { widest = u64_max(widest, l.wide) }
+    widest
+}
+
+fn State.reveal_cell(mut s: State) needs { bloodynotes.Native } {
+    let a = s.active
+    if !s.docs[a].in_table() { return }
+    let at = s.docs[a].cursor
+    let row = s.docs[a].line_from(at)
+    for l in s.docs[a].screen(s.wrap_at(), s.metrics.cols, s.metrics.high, s.metrics.line_h) {
+        if l.row != row { continue }
+        let cell: u64 = 0
+        let start: u64 = 1
+        for i in 1..u64_min(at - row, l.bytes.len()) {
+            if l.bytes[i] == M_CELL { cell += 1 }
+            if l.bytes[i] == M_CELL || l.bytes[i] == M_BREAK { start = i + 1 }
+        }
+        let col = cell * l.cell_w + 1 + column_of(l.bytes.view_of(), start, at - row)
+        let cols = s.metrics.cols
+        if col < s.docs[a].hcol + 1 { s.docs[a].hcol = if col > 8 { col - 8 } else { 0 } }
+        if col + 2 > s.docs[a].hcol + cols { s.docs[a].hcol = col + 8 - u64_min(cols, col) }
+        return
+    }
+}
+
+fn State.cell_move(mut s: State, by: i64, keep: bool) -> bool needs { bloodynotes.Native } {
+    let a = s.active
+    if !s.docs[a].in_table() || (by != 1 && by != -1) { return false }
+    let at = s.docs[a].cursor
+    let from = s.docs[a].line_from(at)
+    let cell: u64 = 0
+    let start = from + 1
+    let here = s.docs[a].read(from, at - from)
+    for i in 1..here.len() {
+        if here[i] == M_CELL { cell += 1 }
+        if here[i] == M_CELL || here[i] == M_BREAK { start = from + i + 1 }
+    }
+    let want = at - start
+    let end = s.docs[a].line_to(at)
+    if by > 0 {
+        let p = at
+        while p < end && s.docs[a].byte(p) != M_CELL && s.docs[a].byte(p) != M_BREAK { p += 1 }
+        if p < end && s.docs[a].byte(p) == M_BREAK {
+            let q = s.along(p + 1, end, want)
+            s.move_to(q, keep)
+            return true
+        }
+    } else if start > from + 1 && s.docs[a].byte(start - 1) == M_BREAK {
+        let p = start - 1
+        while p > from + 1 && s.docs[a].byte(p - 1) != M_CELL && s.docs[a].byte(p - 1) != M_BREAK { p -= 1 }
+        let q = s.along(p, start - 1, want)
+        s.move_to(q, keep)
+        return true
+    }
+    let other = if by < 0 {
+        if from == 0 { return false }
+        s.docs[a].line_from(from - 1)
+    } else {
+        match s.docs[a].first_nl(end, u64_min(s.docs[a].len, end + 4)) {
+            .Some(n) => n + 1
+            .None => return false
+        }
+    }
+    if s.docs[a].byte(other) != M_ROW { return false }
+    let stop = s.docs[a].line_to(other)
+    let p = other + 1
+    let passed: u64 = 0
+    while passed < cell && p < stop {
+        if s.docs[a].byte(p) == M_CELL { passed += 1 }
+        p += 1
+    }
+    if by < 0 {
+        let q = p
+        while q < stop && s.docs[a].byte(q) != M_CELL {
+            if s.docs[a].byte(q) == M_BREAK { p = q + 1 }
+            q += 1
+        }
+    }
+    let q = s.along(p, stop, want)
+    s.move_to(q, keep)
+    true
+}
+
+fn State.along(s: State, p: u64, stop: u64, want: u64) -> u64 needs { bloodynotes.Native } {
+    let a = s.active
+    let at = p
+    let left = want
+    while left > 0 && at < stop && s.docs[a].byte(at) != M_CELL && s.docs[a].byte(at) != M_BREAK {
+        at += 1
+        left -= 1
+    }
+    at
+}
+
+fn State.save_formatted(mut s: State, tab: u64, ask_name: bool) -> bool needs { bloodynotes.Native } {
+    let path = s.docs[tab].path.clone()
+    let rtf = is_rtf(path)
+    if !rtf && !ask_name && !path.is_empty() {
+        let ask = std.bytes.of_str("A text file cannot keep formatting. Save a Rich Text (.rtf) copy that does?\n\nNo saves plain text to this file.")
+        let answer = bloodynotes.Native.ask(ask.view_of())
+        if answer == 2 { return s.exported(tab, path, false) }
+        if answer != 1 { return false }
+    }
+    if path.is_empty() || ask_name || !rtf {
+        let name = if path.is_empty() { "Untitled.rtf" } else if rtf { path } else { "${title_of(s.docs[tab])}.rtf" }
+        let suggested = std.bytes.of_str(name)
+        let n = bloodynotes.Native.dialog(1, suggested.view_of())
+        if n == 0 { return false }
+        path = staged(n)
+        rtf = is_rtf(path)
+    } else if s.docs[tab].foreign {
+        let ask = std.bytes.of_str("This Rich Text file was made by another program. Saving keeps only headings, lists, bold, italic, strikethrough, links and tables. Save anyway?")
+        if bloodynotes.Native.ask(ask.view_of()) != 1 { return false }
+    }
+    s.exported(tab, path, rtf)
+}
+
+fn State.exported(mut s: State, tab: u64, path: str, rtf: bool) -> bool needs { bloodynotes.Native } {
+    if s.docs[tab].export(path, rtf) != .Done {
+        s.note = "Could not save $path"
+        return false
+    }
+    s.note = if rtf { "" } else { "Saved without formatting" }
+    true
+}
+
+fn State.copy_plain(mut s: State, from: u64, to: u64) -> bool needs { bloodynotes.Native } {
+    let a = s.active
+    let text = s.docs[a].read(from, to - from)
+    let plain = stripped(text.view_of())
+    let out = Doc.untitled()
+    out.insert(plain.view_of(), false)
+    out.share()
+    let done = bloodynotes.Native.copy(out.h, 0, out.len) == 1
+    bloodynotes.Native.close(out.h)
+    done
+}
+
+fn State.make_rich(mut s: State) -> bool {
+    let a = s.active
+    if !s.docs[a].rich && s.docs[a].len > RICH_LIMIT {
+        s.note = "Formatting works on documents up to 4 MB"
+        return false
+    }
+    s.docs[a].rich = true
+    true
+}
+
+pub const TAB_MAX: u64 = 200
+pub const TAB_MIN: u64 = 120
+pub const ARROWS: u64 = 60
+
+pub fn State.fit_tabs(mut s: State, window: u64) {
+    let n = s.docs.len()
+    let room = if window > 284 { window - 214 } else { 70 }
+    if n * (TAB_MIN + 4) <= room {
+        let each = room / n - 4
+        s.tab_w = u64_min(each, TAB_MAX)
+        s.tab_shown = n
+    } else {
+        let fit = if room > ARROWS { (room - ARROWS) / (TAB_MIN + 4) } else { 0 }
+        s.tab_shown = if fit > 1 { fit } else { 1 }
+        let free = if room > ARROWS + 4 * s.tab_shown { room - ARROWS } else { (TAB_MIN + 4) * s.tab_shown }
+        s.tab_w = u64_min(free / s.tab_shown - 4, TAB_MAX)
+    }
+    let seen = "${s.active}:$n:${s.tab_shown}"
+    if seen != s.tab_seen {
+        s.tab_seen = seen.clone()
+        if s.active < s.tab_first { s.tab_first = s.active }
+        if s.active >= s.tab_first + s.tab_shown { s.tab_first = s.active + 1 - s.tab_shown }
+    }
+    if s.tab_first + s.tab_shown > n { s.tab_first = n - u64_min(n, s.tab_shown) }
+}
+
+pub fn State.strip(s: State) -> u64 {
+    s.tab_shown * (s.tab_w + 4) + 34 + (if s.tab_shown < s.docs.len() { ARROWS } else { 0 })
+}
+
+fn web_byte(c: u8) -> bool { c > ' ' && c != '"' && c != '<' && c != '>' && !is_mark(c) }
+
+fn Doc.address_at(d: Doc, pos: u64) -> Option<str> needs { bloodynotes.Native } {
+    let start = d.row_start(pos)
+    let row = d.row(start)
+    let n = row.bytes.len()
+    let i = pos - start
+    if i >= n || !web_byte(row.bytes[i]) { return .None }
+    let a = i
+    while a > 0 && web_byte(row.bytes[a - 1]) { a -= 1 }
+    let b = i
+    while b < n && web_byte(row.bytes[b]) { b += 1 }
+    let word: Vec<u8> = []
+    for k in a..b { word.push(row.bytes[k]) }
+    let text = std.text.from_utf8_lossy(word.view_of())
+    let low = text.lower()
+    if low.starts_with("http://") || low.starts_with("https://") || low.starts_with("www.") { .Some(text) } else { .None }
+}
+
+pub fn full_address(url: str) -> str {
+    let u = url.trim().clone()
+    let low = u.lower()
+    if low.starts_with("mailto:") || low.contains("://") { u }
+    else if u.contains("@") && !u.contains("/") { "mailto:$u" }
+    else { "https://$u" }
+}
+
+fn open_link(url: str) needs { bloodynotes.Native } {
+    let full = full_address(url)
+    let bytes = std.bytes.of_str(full)
+    bloodynotes.Native.browse(bytes.view_of())
+}
+
+fn State.drag_bar(mut s: State, y: f32) needs { bloodynotes.Native } {
+    let room: f32 = s.grip_high - s.grip_tall
+    if room <= 0.0 { return }
+    let raw: f32 = (y - s.grip_at) / room
+    let part: f32 = if raw < 0.0 { 0.0 } else if raw > 1.0 { 1.0 } else { raw }
+    let i = s.active
+    let pos = (part.to_f64() * s.grip_span.to_f64()).to_u64()
+    s.docs[i].top = s.docs[i].row_start(u64_min(pos, s.docs[i].len))
+    s.docs[i].sub = 0
+    s.grip_part = part
+    if part >= 1.0 {
+        for n in 0..s.metrics.rows {
+            if s.at_end() { break }
+            s.scroll_lines(1)
+        }
+    }
+    s.held_top = s.docs[i].top
+    s.held_doc = i
+}
+
+fn State.at_end(s: State) -> bool needs { bloodynotes.Native } {
+    let a = s.active
+    let lines = s.docs[a].screen(s.wrap_at(), s.metrics.cols, s.metrics.high, s.metrics.line_h)
+    if lines.len() == 0 { return true }
+    let n = lines.len() - 1
+    lines[n].row + lines[n].len >= s.docs[a].len && lines[n].y + lines[n].h <= s.metrics.high
+}
+
+fn State.scroll_lines(mut s: State, by: i64) needs { bloodynotes.Native } {
+    let a = s.active
+    let left = by
+    while left != 0 {
+        if left > 0 && s.at_end() { break }
+        let one: i64 = if left > 0 { 1 } else { -1 }
+        let (row, sub) = s.docs[a].step(s.docs[a].top, s.docs[a].sub, one, s.wrap_at())
+        if row == s.docs[a].top && sub == s.docs[a].sub { break }
+        s.docs[a].top = row
+        s.docs[a].sub = sub
+        left -= one
+    }
+}
+
+fn State.auto_scroll(mut s: State) needs { bloodynotes.Native } {
+    if !s.dragging { return }
+    let edge: f32 = s.metrics.line_h / 2.0
+    let low: f32 = s.metrics.high - edge
+    let over: f32 = if s.drag_y > low { s.drag_y - low } else if s.drag_y < edge { s.drag_y - edge } else { 0.0 }
+    if over == 0.0 { return }
+    let far: f32 = if over < 0.0 { 0.0 - over } else { over }
+    let pace: f32 = if far > 60.0 { 250.0 } else { 10.0 + far * 4.0 }
+    let now = std.perf.now_ns()
+    let since: u64 = if s.drag_ns == 0 || now - s.drag_ns > 100000000 { 30000000 } else { now - s.drag_ns }
+    s.drag_ns = now
+    s.owed += pace * (since.to_f64() / 1000000000.0).to_f32()
+    let lines = s.owed.to_i64()
+    if lines == 0 { return }
+    s.owed -= lines.to_f32()
+    s.scroll_lines(if over < 0.0 { 0 - lines } else { lines })
+    let y: f32 = if over < 0.0 { 1.0 } else { low - edge }
+    let pos = s.hit(s.drag_x, y)
+    s.move_to(pos, true)
+}
+
+pub fn State.cursor_on(s: State) -> bool { (s.ticks / 4) % 2 == 0 }
+
+fn State.drag_side(mut s: State, x: f32) {
+    if s.side_room <= 0.0 { return }
+    let raw: f32 = (x - s.side_at - 4.0) / s.side_room
+    s.side_part = if raw < 0.0 { 0.0 } else if raw > 1.0 { 1.0 } else { raw }
+    let i = s.active
+    s.docs[i].hcol = (s.side_part * s.side_most.to_f32()).to_u64()
+}
+
+fn pointer_x(other: f32) -> f32 needs { bloodynotes.Native } {
+    let v = bloodynotes.Native.mouse_x()
+    if v == 0 { other } else { v.to_f32() - 1000000.0 }
+}
+
+fn pointer_y(other: f32) -> f32 needs { bloodynotes.Native } {
+    let v = bloodynotes.Native.mouse_y()
+    if v == 0 { other } else { v.to_f32() - 1000000.0 }
+}

@@ -1,0 +1,361 @@
+namespace bloodyfiles
+
+pub struct Found {
+    pub kind: u32
+    pub label: str
+    pub target: str
+}
+
+pub struct Tagged {
+    pub path: str
+    pub colour: u32
+}
+
+const FOUND_ROW: f32 = 40.0
+
+pub fn tag_name(colour: u32) -> str {
+    if colour == 1 { "Red" } else if colour == 2 { "Orange" } else if colour == 3 { "Green" } else if colour == 4 { "Blue" } else { "Purple" }
+}
+
+pub fn tag_paint(colour: u32) -> ui.Color {
+    if colour == 1 { ui.Color.from_rgb(0xE84848, 1.0) } else if colour == 2 { ui.Color.from_rgb(0xF0962E, 1.0) } else if colour == 3 { ui.Color.from_rgb(0x54B860, 1.0) } else if colour == 4 { ui.Color.from_rgb(0x468EEC, 1.0) } else { ui.Color.from_rgb(0xAA6CE4, 1.0) }
+}
+
+pub fn State.tag_of(s: State, path: str) -> u32 {
+    for n in 0..s.tags.len() {
+        if s.tags[n].path == path { return s.tags[n].colour }
+    }
+    0
+}
+
+pub fn State.load_marks(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.shelf = []
+    s.tags = []
+    for line in s.read_list("shelf.txt").split("\n") {
+        if !line.trim().is_empty() { s.shelf.push(line.trim().clone()) }
+    }
+    for line in s.read_list("tags.txt").split("\n") {
+        let row = line.trim()
+        if row.len() < 3 { continue }
+        let colour: u32 = if row.starts_with("1") { 1 } else if row.starts_with("2") { 2 } else if row.starts_with("3") { 3 } else if row.starts_with("4") { 4 } else { 5 }
+        s.tags.push(Tagged { path: row[2..row.len()].clone(), colour })
+    }
+}
+
+fn State.save_marks(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.write_list("shelf.txt", std.text.join(s.shelf, "\n"))
+    let text = ""
+    for n in 0..s.tags.len() { text.push("${s.tags[n].colour} ${s.tags[n].path}\n") }
+    s.write_list("tags.txt", text)
+}
+
+pub fn State.set_tag(mut s: State, paths: str, colour: u32) needs { std.sys.Fs, bloodyfiles.Win } {
+    for path in paths.split("\n") {
+        if path.is_empty() { continue }
+        let kept: Vec<Tagged> = []
+        for n in 0..s.tags.len() {
+            if s.tags[n].path != path { kept.push(Tagged { path: s.tags[n].path.clone(), colour: s.tags[n].colour }) }
+        }
+        if colour > 0 { kept.push(Tagged { path: path.clone(), colour }) }
+        s.tags = move kept
+    }
+    s.save_marks()
+}
+
+pub fn State.shelve(mut s: State, paths: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    for path in paths.split("\n") {
+        if path.is_empty() { continue }
+        let there = false
+        for n in 0..s.shelf.len() {
+            if s.shelf[n] == path { there = true }
+        }
+        if !there { s.shelf.push(path.clone()) }
+    }
+    s.save_marks()
+    s.note = "${s.shelf.len()} on the Shelf"
+}
+
+pub fn State.show_found(mut s: State, mode: u32, tag: u32) needs { std.sys.Fs, bloodyfiles.Win } {
+    s.found_mode = mode
+    s.found_tag = tag
+    s.found_text = ""
+    s.found_top = 0
+    s.found_at = 0
+    s.found_ran = ""
+    s.found_rows = []
+    s.usage = false
+    s.settings_open = false
+    s.look = false
+    s.menu = .None
+    s.find("")
+    if mode == 4 {
+        for n in 0..s.shelf.len() {
+            let path = s.shelf[n].clone()
+            s.found_rows.push(Found { kind: if is_folder(path) { 1 } else { 2 }, label: base_name(path), target: move path })
+        }
+    }
+    if mode == 6 {
+        for n in 0..bloodyfiles.Win.lang_count() { s.found_rows.push(Found { kind: 6, label: language_name(n), target: "" }) }
+        s.found_at = s.prefs.language.to_u64()
+    }
+    if mode == 5 {
+        for n in 0..s.tags.len() {
+            if s.tags[n].colour != tag { continue }
+            let path = s.tags[n].path.clone()
+            s.found_rows.push(Found { kind: if is_folder(path) { 1 } else { 2 }, label: base_name(path), target: move path })
+        }
+    }
+}
+
+pub fn State.show_twins(mut s: State, dir: str) needs { std.sys.Fs, bloodyfiles.Win } {
+    if dir.is_empty() {
+        s.note = "Open a folder first"
+        return
+    }
+    s.show_found(7, 0)
+    s.twin_dir = dir.clone()
+    s.found_busy = true
+    let bytes = std.bytes.of_str(dir)
+    bloodyfiles.Win.twin_start(bytes.view_of())
+}
+
+fn State.follow_twins(mut s: State) needs { bloodyfiles.Win } {
+    s.found_busy = bloodyfiles.Win.twin_busy() == 1
+    let count = bloodyfiles.Win.twin_count().to_u64()
+    for n in s.found_rows.len()..count {
+        let k = n.to_u32()
+        let bytes: Vec<u8> = []
+        for c in 0..bloodyfiles.Win.twin_len(k) { bytes.push(bloodyfiles.Win.twin_byte(k, c).to_u8()) }
+        let path = std.text.from_utf8_lossy(bytes.view_of())
+        let group = bloodyfiles.Win.twin_group(k)
+        let first = k == 0 || bloodyfiles.Win.twin_group(k - 1) != group
+        let what = if first { "keeps" } else { "same as above" }
+        s.found_rows.push(Found { kind: 2, label: "${base_name(path)}   ${format_size(bloodyfiles.Win.twin_size(k))}, group $group, $what", target: move path })
+    }
+}
+
+pub fn State.spare_twins(s: State) -> str needs { bloodyfiles.Win } {
+    let out = ""
+    let count = bloodyfiles.Win.twin_count()
+    for k in 1..count {
+        if bloodyfiles.Win.twin_group(k) == bloodyfiles.Win.twin_group(k - 1) && k.to_u64() < s.found_rows.len() {
+            if !out.is_empty() { out.push("\n") }
+            out.push(s.found_rows[k.to_u64()].target)
+        }
+    }
+    out
+}
+
+fn State.find(mut s: State, text: str) needs { bloodyfiles.Win } {
+    let needle = std.bytes.of_str(text)
+    let dir = s.panes[s.active].tabs[s.tab_of(s.active)].dir.clone()
+    let at = std.bytes.of_str(dir)
+    bloodyfiles.Win.find_start(s.found_mode, needle.view_of(), at.view_of())
+}
+
+pub fn State.found_typed(mut s: State, text: str) needs { bloodyfiles.Win } {
+    s.found_text = text.clone()
+    s.found_top = 0
+    s.found_at = 0
+    if s.found_mode == 1 || s.found_mode == 3 {
+        s.found_rows = []
+        s.found_ran = text.clone()
+        s.find(text)
+    }
+}
+
+pub fn State.follow_find(mut s: State) needs { bloodyfiles.Win } {
+    if s.found_mode == 7 { s.follow_twins() }
+    if s.found_mode < 1 || s.found_mode > 3 { return }
+    s.found_busy = bloodyfiles.Win.find_running() == 1
+    s.found_indexing = bloodyfiles.Win.find_indexing() == 1
+    let count = bloodyfiles.Win.find_count().to_u64()
+    for n in s.found_rows.len()..count {
+        let k = n.to_u32()
+        let parts: Vec<str> = []
+        for which in 0..2u32 {
+            let bytes: Vec<u8> = []
+            for c in 0..bloodyfiles.Win.find_len(k, which) { bytes.push(bloodyfiles.Win.find_byte(k, which, c).to_u8()) }
+            parts.push(std.text.from_utf8_lossy(bytes.view_of()))
+        }
+        s.found_rows.push(Found { kind: bloodyfiles.Win.find_kind(k), label: parts[0].clone(), target: parts[1].clone() })
+    }
+}
+
+pub fn State.open_found(mut s: State, n: u64, reveal: bool) needs { std.sys.Fs, bloodyfiles.Win } {
+    if n >= s.found_rows.len() || s.found_rows[n].kind == 6 { return }
+    let kind = s.found_rows[n].kind
+    let target = s.found_rows[n].target.clone()
+    if kind == 1 {
+        s.found_mode = 0
+        s.find("")
+        s.open_at(target)
+        s.settle()
+        return
+    }
+    if kind == 2 && reveal {
+        let dir = parent_path(target)
+        let name = base_name(target)
+        s.found_mode = 0
+        s.find("")
+        s.open_at(dir)
+        let i = s.tab_of(s.active)
+        for row in 0..s.panes[s.active].tabs[i].shown.len() {
+            if s.panes[s.active].tabs[i].items[s.panes[s.active].tabs[i].shown[row]].name == name {
+                s.panes[s.active].tabs[i].cursor = row
+                s.panes[s.active].tabs[i].top = row
+            }
+        }
+        s.settle()
+        return
+    }
+    let bytes = std.bytes.of_str(target)
+    if bloodyfiles.Win.open(bytes.view_of()) != 0 { s.note = "No program could open that" }
+}
+
+pub fn State.found_enter(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    if s.found_mode == 2 && s.found_text != s.found_ran {
+        s.found_ran = s.found_text.clone()
+        s.found_rows = []
+        s.find(s.found_text)
+        return
+    }
+    s.open_found(s.found_at, false)
+}
+
+pub fn State.found_move(mut s: State, by: i64, page: u64) {
+    if s.found_rows.is_empty() { return }
+    let at = s.found_at.to_i64() + by
+    let last = s.found_rows.len().to_i64() - 1
+    s.found_at = if at < 0 { 0 } else if at > last { last.to_u64() } else { at.to_u64() }
+    if s.found_at < s.found_top { s.found_top = s.found_at }
+    if page > 0 && s.found_at >= s.found_top + page { s.found_top = s.found_at + 1 - page }
+}
+
+pub fn State.found_scroll(mut s: State, dy: f32) {
+    let top = s.found_top.to_i64() + (dy / FOUND_ROW * 3.0).to_i64()
+    let last = s.found_rows.len().to_i64() - 1
+    s.found_top = if top < 0 || last < 0 { 0 } else if top > last { last.to_u64() } else { top.to_u64() }
+}
+
+pub fn State.shelf_here(mut s: State, move_them: bool, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win, std.sys.Env } {
+    if s.shelf.is_empty() { return }
+    let all = std.text.join(s.shelf, "\n")
+    s.found_mode = 0
+    s.clipboard = move all
+    s.cut = move_them
+    s.share_clipboard()
+    update(mut s, .Paste, mut cmds)
+    if move_them {
+        s.shelf = []
+        s.save_marks()
+    }
+}
+
+pub fn State.unshelve(mut s: State, n: u64) needs { std.sys.Fs, bloodyfiles.Win } {
+    if n >= s.found_rows.len() { return }
+    let path = s.found_rows[n].target.clone()
+    if s.found_mode == 5 {
+        s.set_tag(path, 0)
+    } else {
+        let kept: Vec<str> = []
+        for k in 0..s.shelf.len() {
+            if s.shelf[k] != path { kept.push(s.shelf[k].clone()) }
+        }
+        s.shelf = move kept
+        s.save_marks()
+    }
+    s.show_found(s.found_mode, s.found_tag)
+}
+
+pub fn found_field() -> ui.Id { ui.key("root").child("main").child("body").child("found").child("top").child("box").child("q") }
+
+fn small_button(mut v: ui.View<Msg>, key: str, label: str, wide: f32, move msg: Msg) needs { bloodyfiles.Win } {
+    let button = v.style(ui.Style { border: .Some(paint(BORDER)), border_w: 1.0, hover_bg: .Some(paint(HOVER)), radius: 6.0 })
+    let words = ink(mut v, TEXT, 12.0)
+    v.row(key, ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: button }) { mut v =>
+        v.text("t", label, words)
+        v.on_click(move msg)
+    }
+}
+
+pub fn found_page(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
+    let size = v.vp()
+    let wide = size.w - (if s.sidebar_on { 232.0 } else { 8.0 }) - 30.0
+    let page = ((size.h - 190.0) / FOUND_ROW).to_u64()
+    let head = ink(mut v, TEXT, 14.0)
+    let note = ink(mut v, SECOND, 12.0)
+    let sheet = v.style(ui.Style { bg: .Some(surface(s, CARD)), border: .Some(paint(LINE)), border_w: 1.0, radius: 8.0 })
+    let st = input_box(mut v, true, 7.0)
+    let bare = bare_field(mut v, 13.0)
+    let mode = s.found_mode
+    let title = if mode == 1 { "Find a name on every drive" } else if mode == 2 { "Search inside files in ${base_name(s.panes[s.active].tabs[s.tab_of(s.active)].dir)}" } else if mode == 3 { "Quick search" } else if mode == 4 { tr("Shelf") } else if mode == 6 { "Language" } else if mode == 7 { "Duplicate files in ${base_name(s.twin_dir)}" } else { "Tagged ${tag_name(s.found_tag)}" }
+    let hint = if mode == 2 { "Words to look for, then Enter" } else if mode == 3 { "Apps, files, bookmarks, Windows settings" } else { "Part of a name" }
+    v.col("found", ui.Box { w: .Fill, h: .Fill, style: sheet, pad: ui.Insets.all(10.0), gap: 6.0 }) { mut v =>
+        v.row("top", ui.Box { h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center }) { mut v =>
+            v.text("title", title, head)
+            if mode <= 3 {
+                v.col("box", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, style: st, pad: pad(8.0, 1.0, 8.0, 1.0) }) { mut v =>
+                    v.field("q", hint, s.found_text, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 28.0 }, style: bare }, { move t => Msg.FoundTyped { text: t.clone() } })
+                }
+            } else {
+                v.space()
+            }
+            if mode == 4 && !s.shelf.is_empty() {
+                small_button(mut v, "copy", "Copy all here", 100.0, .ShelfCopy)
+                small_button(mut v, "movee", "Move all here", 100.0, .ShelfMove)
+            }
+            if mode == 7 && !s.found_busy && !s.found_rows.is_empty() { small_button(mut v, "spare", "Recycle extra copies", 140.0, .TwinsRecycle) }
+            small_button(mut v, "close", tr("Close"), 64.0, .FoundClose)
+        }
+        let line = if s.found_indexing { "Reading the names on your drives for the first time..." } else if s.found_busy { "Searching... ${s.found_rows.len()}" } else if mode == 7 && s.found_rows.is_empty() { "No two files here have the same content" } else if mode == 2 && s.found_ran.is_empty() { "Type and press Enter" } else if mode != 7 && s.found_rows.len() >= 500 { "The first 500" } else { "${s.found_rows.len()} found" }
+        v.text("count", if mode == 6 { "Words without a translation stay in English" } else { line }, note)
+        v.col("rows", ui.Box { w: .Fill, h: .Fill, gap: 0.0 }) { mut v =>
+            let end = s.found_top + page
+            for n in s.found_top..(if end > s.found_rows.len() { s.found_rows.len() } else { end }) {
+                let on = n == s.found_at
+                let row = v.style(ui.Style { bg: .Some(if on { paint(PICKED) } else { clear() }), hover_bg: .Some(paint(if on { PICKED } else { HOVER })), radius: 6.0 })
+                let kind = s.found_rows[n].kind
+                let label = s.found_rows[n].label.clone()
+                let target = s.found_rows[n].target.clone()
+                let extra: f32 = if mode == 4 || mode == 5 { 160.0 } else { 110.0 }
+                v.row_ix(n, ui.Box { h: .Fixed { pt: FOUND_ROW }, gap: 8.0, align: .Center }) { mut v =>
+                    v.row("main", ui.Box { w: .Fill, h: .Fill, gap: 10.0, align: .Center, style: row, pad: pad(8.0, 0.0, 8.0, 0.0) }) { mut v =>
+                        let glyph: Ico = if kind == 1 { .Folder } else if kind == 3 { .LayoutGrid } else if kind == 4 { .FileText } else if kind == 5 { .Settings } else { .File }
+                        icon(mut v, "i", glyph, 16.0, SECOND)
+                        v.col("text", ui.Box { w: .Fill, gap: 0.0 }) { mut v =>
+                            v.text("l", one_line(mut v, label, wide - extra - 50.0, 13.0), head)
+                            if !target.is_empty() { v.text("p", one_line(mut v, target, wide - extra - 50.0, 11.0), note) }
+                        }
+                        v.on_click(.FoundOpen { row: n, reveal: false })
+                    }
+                    if kind == 2 { small_button(mut v, "show", "Show", 56.0, .FoundOpen { row: n, reveal: true }) }
+                    if mode == 4 || mode == 5 { small_button(mut v, "off", "Remove", 70.0, .FoundRemove { row: n }) }
+                }
+            }
+            v.on_input({ move ev =>
+                match ev.kind {
+                    .Wheel { dx: _, dy, precise: _ } => ui.Reply.Send(Msg.FoundScroll { dy })
+                    _ => .Pass
+                }
+            })
+        }
+        v.key(.Escape, ui.Mods {}, .FoundClose)
+        v.key(.Enter, ui.Mods {}, .FoundEnter)
+        v.key(.Up, ui.Mods {}, .FoundMove { by: -1, page })
+        v.key(.Down, ui.Mods {}, .FoundMove { by: 1, page })
+    }
+}
+
+pub fn State.tear_off(mut s: State) needs { std.sys.Fs, bloodyfiles.Win } {
+    let p = s.active
+    let i = s.tab_of(p)
+    let dir = s.panes[p].tabs[i].dir.clone()
+    let bytes = std.bytes.of_str(dir)
+    bloodyfiles.Win.new_window(bytes.view_of())
+    if s.panes[p].tabs.len() > 1 && !s.panes[p].tabs[i].pinned {
+        try { let _ = s.panes[p].tabs.remove(i)? } catch { std.NotFound { .. } => {} }
+        if s.panes[p].tab >= s.panes[p].tabs.len() { s.panes[p].tab = s.panes[p].tabs.len() - 1 }
+        s.settle()
+    }
+}

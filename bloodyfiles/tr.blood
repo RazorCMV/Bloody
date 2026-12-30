@@ -1,0 +1,21 @@
+namespace bloodyfiles
+
+fn said(count: u32) -> str needs { bloodyfiles.Win } {
+    let out: Vec<u8> = []
+    for n in 0..count { out.push(bloodyfiles.Win.lang_byte(n).to_u8()) }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+pub fn tr(english: str) -> str needs { bloodyfiles.Win } {
+    if bloodyfiles.Win.lang_get() == 0 || english.is_empty() { return english.clone() }
+    let dots = english.ends_with("...")
+    let plain = if dots { english[0..english.len() - 3].clone() } else { english.clone() }
+    let bytes = std.bytes.of_str(plain)
+    let count = bloodyfiles.Win.lang_find(bytes.view_of())
+    if count == 0 { return english.clone() }
+    let out = said(count)
+    if dots { out.push("...") }
+    out
+}
+
+pub fn language_name(n: u32) -> str needs { bloodyfiles.Win } { said(bloodyfiles.Win.lang_name(n)) }

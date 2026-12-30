@@ -1,0 +1,847 @@
+namespace bloodyfiles
+
+@derive(Copy, Eq)
+pub enum Ico {
+    ArrowLeft
+    ArrowRight
+    ArrowUp
+    RotateCw
+    House
+    ChevronRight
+    ChevronDown
+    ChevronUp
+    Search
+    CirclePlus
+    Scissors
+    Copy
+    ClipboardPaste
+    TextCursorInput
+    Share2
+    Trash
+    Wrench
+    Ellipsis
+    ListFilter
+    ArrowUpDown
+    LayoutGrid
+    PanelRight
+    PanelLeft
+    X
+    Plus
+    Folder
+    Monitor
+    Download
+    FileText
+    File
+    Image
+    Music
+    Video
+    HardDrive
+    Settings
+    SquareTerminal
+    ListChecks
+    FolderPlus
+    FilePlus
+    FolderOpen
+    Info
+    Check
+    Eye
+    ExternalLink
+    Pin
+}
+
+fn draw_pin(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    let xs: [f32; 13] = [8.0, 16.0, 15.0, 15.0, 19.0, 19.0, 5.0, 5.0, 9.0, 9.0, 8.0, 8.0, 12.0]
+    let ys: [f32; 13] = [3.0, 3.0, 6.0, 11.0, 14.5, 17.0, 17.0, 14.5, 11.0, 6.0, 3.0, 3.0, 17.0]
+    for n in 0..10u64 {
+        c.line(ui.canvas.Pt.new(xs[n] * k, ys[n] * k), ui.canvas.Pt.new(xs[n + 1] * k, ys[n + 1] * k), st)
+    }
+    c.line(ui.canvas.Pt.new(12.0 * k, 17.0 * k), ui.canvas.Pt.new(12.0 * k, 22.0 * k), st)
+}
+
+fn draw_arrow_left(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(5.50 * k, 12.00 * k), ui.canvas.Pt.new(19.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 18.00 * k), ui.canvas.Pt.new(11.00 * k, 18.00 * k), ui.canvas.Pt.new(5.00 * k, 13.58 * k), ui.canvas.Pt.new(5.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.00 * k, 12.00 * k), ui.canvas.Pt.new(5.00 * k, 10.42 * k), ui.canvas.Pt.new(11.00 * k, 6.00 * k), ui.canvas.Pt.new(11.00 * k, 6.00 * k), st)
+}
+
+fn draw_arrow_right(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(18.50 * k, 12.00 * k), ui.canvas.Pt.new(5.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 18.00 * k), ui.canvas.Pt.new(13.00 * k, 18.00 * k), ui.canvas.Pt.new(19.00 * k, 13.58 * k), ui.canvas.Pt.new(19.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.00 * k, 12.00 * k), ui.canvas.Pt.new(19.00 * k, 10.42 * k), ui.canvas.Pt.new(13.00 * k, 6.00 * k), ui.canvas.Pt.new(13.00 * k, 6.00 * k), st)
+}
+
+fn draw_arrow_up(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(12.00 * k, 5.50 * k), ui.canvas.Pt.new(12.00 * k, 19.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 11.00 * k), ui.canvas.Pt.new(18.00 * k, 11.00 * k), ui.canvas.Pt.new(13.58 * k, 5.00 * k), ui.canvas.Pt.new(12.00 * k, 5.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 5.00 * k), ui.canvas.Pt.new(10.42 * k, 5.00 * k), ui.canvas.Pt.new(6.00 * k, 11.00 * k), ui.canvas.Pt.new(6.00 * k, 11.00 * k), st)
+}
+
+fn draw_rotate_cw(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 12.00 * k), ui.canvas.Pt.new(21.00 * k, 16.97 * k), ui.canvas.Pt.new(16.97 * k, 21.00 * k), ui.canvas.Pt.new(12.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 21.00 * k), ui.canvas.Pt.new(7.03 * k, 21.00 * k), ui.canvas.Pt.new(3.00 * k, 16.97 * k), ui.canvas.Pt.new(3.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 12.00 * k), ui.canvas.Pt.new(3.00 * k, 7.03 * k), ui.canvas.Pt.new(7.03 * k, 3.00 * k), ui.canvas.Pt.new(12.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 3.00 * k), ui.canvas.Pt.new(15.21 * k, 3.00 * k), ui.canvas.Pt.new(18.02 * k, 4.68 * k), ui.canvas.Pt.new(19.62 * k, 7.20 * k), st)
+    c.line(ui.canvas.Pt.new(20.71 * k, 3.00 * k), ui.canvas.Pt.new(20.53 * k, 5.05 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.53 * k, 5.05 * k), ui.canvas.Pt.new(20.41 * k, 6.53 * k), ui.canvas.Pt.new(20.35 * k, 7.27 * k), ui.canvas.Pt.new(19.87 * k, 7.69 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.87 * k, 7.69 * k), ui.canvas.Pt.new(19.38 * k, 8.10 * k), ui.canvas.Pt.new(18.67 * k, 8.03 * k), ui.canvas.Pt.new(17.25 * k, 7.89 * k), st)
+    c.line(ui.canvas.Pt.new(17.25 * k, 7.89 * k), ui.canvas.Pt.new(15.21 * k, 7.68 * k), st)
+}
+
+fn draw_house(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(13.00 * k, 13.50 * k), ui.canvas.Pt.new(11.00 * k, 13.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 13.50 * k), ui.canvas.Pt.new(10.17 * k, 13.50 * k), ui.canvas.Pt.new(9.50 * k, 14.17 * k), ui.canvas.Pt.new(9.50 * k, 15.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.50 * k, 15.00 * k), ui.canvas.Pt.new(9.50 * k, 20.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.50 * k, 20.50 * k), ui.canvas.Pt.new(9.50 * k, 21.05 * k), ui.canvas.Pt.new(9.05 * k, 21.50 * k), ui.canvas.Pt.new(8.50 * k, 21.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.50 * k, 21.50 * k), ui.canvas.Pt.new(6.17 * k, 21.47 * k), ui.canvas.Pt.new(4.88 * k, 21.33 * k), ui.canvas.Pt.new(4.03 * k, 20.48 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.03 * k, 20.48 * k), ui.canvas.Pt.new(3.00 * k, 19.45 * k), ui.canvas.Pt.new(3.00 * k, 17.80 * k), ui.canvas.Pt.new(3.00 * k, 14.50 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 14.50 * k), ui.canvas.Pt.new(3.00 * k, 11.99 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 11.99 * k), ui.canvas.Pt.new(3.00 * k, 10.31 * k), ui.canvas.Pt.new(3.00 * k, 9.47 * k), ui.canvas.Pt.new(3.36 * k, 8.74 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.36 * k, 8.74 * k), ui.canvas.Pt.new(3.71 * k, 8.01 * k), ui.canvas.Pt.new(4.38 * k, 7.50 * k), ui.canvas.Pt.new(5.70 * k, 6.47 * k), st)
+    c.line(ui.canvas.Pt.new(5.70 * k, 6.47 * k), ui.canvas.Pt.new(7.70 * k, 4.91 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.70 * k, 4.91 * k), ui.canvas.Pt.new(9.77 * k, 3.31 * k), ui.canvas.Pt.new(10.80 * k, 2.50 * k), ui.canvas.Pt.new(12.00 * k, 2.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 2.50 * k), ui.canvas.Pt.new(13.20 * k, 2.50 * k), ui.canvas.Pt.new(14.23 * k, 3.31 * k), ui.canvas.Pt.new(16.30 * k, 4.91 * k), st)
+    c.line(ui.canvas.Pt.new(16.30 * k, 4.91 * k), ui.canvas.Pt.new(18.30 * k, 6.47 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.30 * k, 6.47 * k), ui.canvas.Pt.new(19.62 * k, 7.50 * k), ui.canvas.Pt.new(20.29 * k, 8.01 * k), ui.canvas.Pt.new(20.64 * k, 8.74 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.64 * k, 8.74 * k), ui.canvas.Pt.new(21.00 * k, 9.47 * k), ui.canvas.Pt.new(21.00 * k, 10.31 * k), ui.canvas.Pt.new(21.00 * k, 11.99 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 11.99 * k), ui.canvas.Pt.new(21.00 * k, 14.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 14.50 * k), ui.canvas.Pt.new(21.00 * k, 17.80 * k), ui.canvas.Pt.new(21.00 * k, 19.45 * k), ui.canvas.Pt.new(19.97 * k, 20.48 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.97 * k, 20.48 * k), ui.canvas.Pt.new(19.12 * k, 21.33 * k), ui.canvas.Pt.new(17.83 * k, 21.47 * k), ui.canvas.Pt.new(15.50 * k, 21.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.50 * k, 21.50 * k), ui.canvas.Pt.new(14.95 * k, 21.50 * k), ui.canvas.Pt.new(14.50 * k, 21.05 * k), ui.canvas.Pt.new(14.50 * k, 20.50 * k), st)
+    c.line(ui.canvas.Pt.new(14.50 * k, 20.50 * k), ui.canvas.Pt.new(14.50 * k, 15.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.50 * k, 15.00 * k), ui.canvas.Pt.new(14.50 * k, 14.17 * k), ui.canvas.Pt.new(13.83 * k, 13.50 * k), ui.canvas.Pt.new(13.00 * k, 13.50 * k), st)
+}
+
+fn draw_chevron_right(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 18.00 * k), ui.canvas.Pt.new(9.00 * k, 18.00 * k), ui.canvas.Pt.new(15.00 * k, 13.58 * k), ui.canvas.Pt.new(15.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.00 * k, 12.00 * k), ui.canvas.Pt.new(15.00 * k, 10.42 * k), ui.canvas.Pt.new(9.00 * k, 6.00 * k), ui.canvas.Pt.new(9.00 * k, 6.00 * k), st)
+}
+
+fn draw_chevron_down(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 9.00 * k), ui.canvas.Pt.new(18.00 * k, 9.00 * k), ui.canvas.Pt.new(13.58 * k, 15.00 * k), ui.canvas.Pt.new(12.00 * k, 15.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 15.00 * k), ui.canvas.Pt.new(10.42 * k, 15.00 * k), ui.canvas.Pt.new(6.00 * k, 9.00 * k), ui.canvas.Pt.new(6.00 * k, 9.00 * k), st)
+}
+
+fn draw_chevron_up(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 15.00 * k), ui.canvas.Pt.new(18.00 * k, 15.00 * k), ui.canvas.Pt.new(13.58 * k, 9.00 * k), ui.canvas.Pt.new(12.00 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 9.00 * k), ui.canvas.Pt.new(10.42 * k, 9.00 * k), ui.canvas.Pt.new(6.00 * k, 15.00 * k), ui.canvas.Pt.new(6.00 * k, 15.00 * k), st)
+}
+
+fn draw_search(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(17.00 * k, 17.00 * k), ui.canvas.Pt.new(21.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.00 * k, 11.00 * k), ui.canvas.Pt.new(19.00 * k, 6.58 * k), ui.canvas.Pt.new(15.42 * k, 3.00 * k), ui.canvas.Pt.new(11.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 3.00 * k), ui.canvas.Pt.new(6.58 * k, 3.00 * k), ui.canvas.Pt.new(3.00 * k, 6.58 * k), ui.canvas.Pt.new(3.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 11.00 * k), ui.canvas.Pt.new(3.00 * k, 15.42 * k), ui.canvas.Pt.new(6.58 * k, 19.00 * k), ui.canvas.Pt.new(11.00 * k, 19.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 19.00 * k), ui.canvas.Pt.new(15.42 * k, 19.00 * k), ui.canvas.Pt.new(19.00 * k, 15.42 * k), ui.canvas.Pt.new(19.00 * k, 11.00 * k), st)
+}
+
+fn draw_circle_plus(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.arc(ui.canvas.Pt.new(12.00 * k, 12.00 * k), 10.00 * k, 0.0, 6.2832, st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 8.00 * k), ui.canvas.Pt.new(12.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(12.00 * k, 16.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(16.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(8.00 * k, 12.00 * k), st)
+}
+
+fn draw_scissors(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(2.99 * k, 6.00 * k), ui.canvas.Pt.new(2.99 * k, 7.66 * k), ui.canvas.Pt.new(4.34 * k, 9.00 * k), ui.canvas.Pt.new(5.99 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.99 * k, 9.00 * k), ui.canvas.Pt.new(7.65 * k, 9.00 * k), ui.canvas.Pt.new(8.99 * k, 7.66 * k), ui.canvas.Pt.new(8.99 * k, 6.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.99 * k, 6.00 * k), ui.canvas.Pt.new(8.99 * k, 4.34 * k), ui.canvas.Pt.new(7.65 * k, 3.00 * k), ui.canvas.Pt.new(5.99 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.99 * k, 3.00 * k), ui.canvas.Pt.new(4.34 * k, 3.00 * k), ui.canvas.Pt.new(2.99 * k, 4.34 * k), ui.canvas.Pt.new(2.99 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(8.99 * k, 8.00 * k), ui.canvas.Pt.new(20.99 * k, 19.00 * k), st)
+    c.line(ui.canvas.Pt.new(8.99 * k, 16.00 * k), ui.canvas.Pt.new(12.99 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.99 * k, 18.00 * k), ui.canvas.Pt.new(2.99 * k, 19.66 * k), ui.canvas.Pt.new(4.34 * k, 21.00 * k), ui.canvas.Pt.new(5.99 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.99 * k, 21.00 * k), ui.canvas.Pt.new(7.65 * k, 21.00 * k), ui.canvas.Pt.new(8.99 * k, 19.66 * k), ui.canvas.Pt.new(8.99 * k, 18.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.99 * k, 18.00 * k), ui.canvas.Pt.new(8.99 * k, 16.34 * k), ui.canvas.Pt.new(7.65 * k, 15.00 * k), ui.canvas.Pt.new(5.99 * k, 15.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.99 * k, 15.00 * k), ui.canvas.Pt.new(4.34 * k, 15.00 * k), ui.canvas.Pt.new(2.99 * k, 16.34 * k), ui.canvas.Pt.new(2.99 * k, 18.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.49 * k, 9.50 * k), ui.canvas.Pt.new(20.99 * k, 4.00 * k), st)
+}
+
+fn draw_copy(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(7.00 * k, 11.00 * k), ui.canvas.Pt.new(7.00 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.00 * k, 9.00 * k), ui.canvas.Pt.new(7.00 * k, 5.70 * k), ui.canvas.Pt.new(7.00 * k, 4.05 * k), ui.canvas.Pt.new(8.03 * k, 3.03 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.03 * k, 3.03 * k), ui.canvas.Pt.new(9.05 * k, 2.00 * k), ui.canvas.Pt.new(10.70 * k, 2.00 * k), ui.canvas.Pt.new(14.00 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 2.00 * k), ui.canvas.Pt.new(17.30 * k, 2.00 * k), ui.canvas.Pt.new(18.95 * k, 2.00 * k), ui.canvas.Pt.new(19.97 * k, 3.03 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.97 * k, 3.03 * k), ui.canvas.Pt.new(21.00 * k, 4.05 * k), ui.canvas.Pt.new(21.00 * k, 5.70 * k), ui.canvas.Pt.new(21.00 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 9.00 * k), ui.canvas.Pt.new(21.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 11.00 * k), ui.canvas.Pt.new(21.00 * k, 14.30 * k), ui.canvas.Pt.new(21.00 * k, 15.95 * k), ui.canvas.Pt.new(19.97 * k, 16.97 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.97 * k, 16.97 * k), ui.canvas.Pt.new(18.95 * k, 18.00 * k), ui.canvas.Pt.new(17.30 * k, 18.00 * k), ui.canvas.Pt.new(14.00 * k, 18.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 18.00 * k), ui.canvas.Pt.new(10.70 * k, 18.00 * k), ui.canvas.Pt.new(9.05 * k, 18.00 * k), ui.canvas.Pt.new(8.03 * k, 16.97 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.03 * k, 16.97 * k), ui.canvas.Pt.new(7.00 * k, 15.95 * k), ui.canvas.Pt.new(7.00 * k, 14.30 * k), ui.canvas.Pt.new(7.00 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 6.00 * k), ui.canvas.Pt.new(3.00 * k, 15.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 15.00 * k), ui.canvas.Pt.new(3.00 * k, 18.30 * k), ui.canvas.Pt.new(3.00 * k, 19.95 * k), ui.canvas.Pt.new(4.03 * k, 20.97 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.03 * k, 20.97 * k), ui.canvas.Pt.new(5.05 * k, 22.00 * k), ui.canvas.Pt.new(6.70 * k, 22.00 * k), ui.canvas.Pt.new(10.00 * k, 22.00 * k), st)
+    c.line(ui.canvas.Pt.new(10.00 * k, 22.00 * k), ui.canvas.Pt.new(17.00 * k, 22.00 * k), st)
+}
+
+fn draw_clipboard_paste(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(19.50 * k, 13.00 * k), ui.canvas.Pt.new(10.50 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.50 * k, 10.00 * k), ui.canvas.Pt.new(17.50 * k, 10.00 * k), ui.canvas.Pt.new(20.50 * k, 12.21 * k), ui.canvas.Pt.new(20.50 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.50 * k, 13.00 * k), ui.canvas.Pt.new(20.50 * k, 13.79 * k), ui.canvas.Pt.new(17.50 * k, 16.00 * k), ui.canvas.Pt.new(17.50 * k, 16.00 * k), st)
+    c.line(ui.canvas.Pt.new(14.00 * k, 2.00 * k), ui.canvas.Pt.new(9.00 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 2.00 * k), ui.canvas.Pt.new(8.17 * k, 2.00 * k), ui.canvas.Pt.new(7.50 * k, 2.67 * k), ui.canvas.Pt.new(7.50 * k, 3.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.50 * k, 3.50 * k), ui.canvas.Pt.new(7.50 * k, 4.33 * k), ui.canvas.Pt.new(8.17 * k, 5.00 * k), ui.canvas.Pt.new(9.00 * k, 5.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.00 * k, 5.00 * k), ui.canvas.Pt.new(14.00 * k, 5.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 5.00 * k), ui.canvas.Pt.new(14.83 * k, 5.00 * k), ui.canvas.Pt.new(15.50 * k, 4.33 * k), ui.canvas.Pt.new(15.50 * k, 3.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.50 * k, 3.50 * k), ui.canvas.Pt.new(15.50 * k, 2.67 * k), ui.canvas.Pt.new(14.83 * k, 2.00 * k), ui.canvas.Pt.new(14.00 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.50 * k, 3.50 * k), ui.canvas.Pt.new(17.05 * k, 3.55 * k), ui.canvas.Pt.new(17.98 * k, 3.72 * k), ui.canvas.Pt.new(18.62 * k, 4.36 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.62 * k, 4.36 * k), ui.canvas.Pt.new(19.19 * k, 4.93 * k), ui.canvas.Pt.new(19.39 * k, 5.73 * k), ui.canvas.Pt.new(19.46 * k, 7.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.50 * k, 3.50 * k), ui.canvas.Pt.new(5.94 * k, 3.55 * k), ui.canvas.Pt.new(5.02 * k, 3.72 * k), ui.canvas.Pt.new(4.38 * k, 4.36 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.38 * k, 4.36 * k), ui.canvas.Pt.new(3.50 * k, 5.24 * k), ui.canvas.Pt.new(3.50 * k, 6.65 * k), ui.canvas.Pt.new(3.50 * k, 9.48 * k), st)
+    c.line(ui.canvas.Pt.new(3.50 * k, 9.48 * k), ui.canvas.Pt.new(3.50 * k, 16.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.50 * k, 16.00 * k), ui.canvas.Pt.new(3.50 * k, 18.83 * k), ui.canvas.Pt.new(3.50 * k, 20.24 * k), ui.canvas.Pt.new(4.38 * k, 21.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.38 * k, 21.12 * k), ui.canvas.Pt.new(5.26 * k, 22.00 * k), ui.canvas.Pt.new(6.67 * k, 22.00 * k), ui.canvas.Pt.new(9.50 * k, 22.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.50 * k, 22.00 * k), ui.canvas.Pt.new(13.50 * k, 22.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.50 * k, 22.00 * k), ui.canvas.Pt.new(16.33 * k, 22.00 * k), ui.canvas.Pt.new(17.74 * k, 22.00 * k), ui.canvas.Pt.new(18.62 * k, 21.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.62 * k, 21.12 * k), ui.canvas.Pt.new(19.11 * k, 20.63 * k), ui.canvas.Pt.new(19.33 * k, 19.98 * k), ui.canvas.Pt.new(19.42 * k, 19.00 * k), st)
+}
+
+fn draw_text_cursor_input(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(9.00 * k, 6.00 * k), ui.canvas.Pt.new(9.00 * k, 18.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 6.00 * k), ui.canvas.Pt.new(9.00 * k, 4.90 * k), ui.canvas.Pt.new(9.90 * k, 4.00 * k), ui.canvas.Pt.new(11.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 6.00 * k), ui.canvas.Pt.new(9.00 * k, 4.90 * k), ui.canvas.Pt.new(8.10 * k, 4.00 * k), ui.canvas.Pt.new(7.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 18.00 * k), ui.canvas.Pt.new(9.00 * k, 19.10 * k), ui.canvas.Pt.new(9.90 * k, 20.00 * k), ui.canvas.Pt.new(11.00 * k, 20.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 18.00 * k), ui.canvas.Pt.new(9.00 * k, 19.10 * k), ui.canvas.Pt.new(8.10 * k, 20.00 * k), ui.canvas.Pt.new(7.00 * k, 20.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 8.00 * k), ui.canvas.Pt.new(18.00 * k, 8.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 8.00 * k), ui.canvas.Pt.new(19.89 * k, 8.00 * k), ui.canvas.Pt.new(20.83 * k, 8.00 * k), ui.canvas.Pt.new(21.41 * k, 8.59 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.41 * k, 8.59 * k), ui.canvas.Pt.new(22.00 * k, 9.17 * k), ui.canvas.Pt.new(22.00 * k, 10.11 * k), ui.canvas.Pt.new(22.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 12.00 * k), ui.canvas.Pt.new(22.00 * k, 13.89 * k), ui.canvas.Pt.new(22.00 * k, 14.83 * k), ui.canvas.Pt.new(21.41 * k, 15.41 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.41 * k, 15.41 * k), ui.canvas.Pt.new(20.83 * k, 16.00 * k), ui.canvas.Pt.new(19.89 * k, 16.00 * k), ui.canvas.Pt.new(18.00 * k, 16.00 * k), st)
+    c.line(ui.canvas.Pt.new(18.00 * k, 16.00 * k), ui.canvas.Pt.new(12.00 * k, 16.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.00 * k, 16.00 * k), ui.canvas.Pt.new(4.11 * k, 16.00 * k), ui.canvas.Pt.new(3.17 * k, 16.00 * k), ui.canvas.Pt.new(2.59 * k, 15.41 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.59 * k, 15.41 * k), ui.canvas.Pt.new(2.00 * k, 14.83 * k), ui.canvas.Pt.new(2.00 * k, 13.89 * k), ui.canvas.Pt.new(2.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 12.00 * k), ui.canvas.Pt.new(2.00 * k, 10.11 * k), ui.canvas.Pt.new(2.00 * k, 9.17 * k), ui.canvas.Pt.new(2.59 * k, 8.59 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.59 * k, 8.59 * k), ui.canvas.Pt.new(3.17 * k, 8.00 * k), ui.canvas.Pt.new(4.11 * k, 8.00 * k), ui.canvas.Pt.new(6.00 * k, 8.00 * k), st)
+}
+
+fn draw_share_2(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 6.50 * k), ui.canvas.Pt.new(21.00 * k, 8.16 * k), ui.canvas.Pt.new(19.66 * k, 9.50 * k), ui.canvas.Pt.new(18.00 * k, 9.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 9.50 * k), ui.canvas.Pt.new(16.34 * k, 9.50 * k), ui.canvas.Pt.new(15.00 * k, 8.16 * k), ui.canvas.Pt.new(15.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.00 * k, 6.50 * k), ui.canvas.Pt.new(15.00 * k, 4.84 * k), ui.canvas.Pt.new(16.34 * k, 3.50 * k), ui.canvas.Pt.new(18.00 * k, 3.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 3.50 * k), ui.canvas.Pt.new(19.66 * k, 3.50 * k), ui.canvas.Pt.new(21.00 * k, 4.84 * k), ui.canvas.Pt.new(21.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 12.00 * k), ui.canvas.Pt.new(9.00 * k, 13.66 * k), ui.canvas.Pt.new(7.66 * k, 15.00 * k), ui.canvas.Pt.new(6.00 * k, 15.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.00 * k, 15.00 * k), ui.canvas.Pt.new(4.34 * k, 15.00 * k), ui.canvas.Pt.new(3.00 * k, 13.66 * k), ui.canvas.Pt.new(3.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 12.00 * k), ui.canvas.Pt.new(3.00 * k, 10.34 * k), ui.canvas.Pt.new(4.34 * k, 9.00 * k), ui.canvas.Pt.new(6.00 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.00 * k, 9.00 * k), ui.canvas.Pt.new(7.66 * k, 9.00 * k), ui.canvas.Pt.new(9.00 * k, 10.34 * k), ui.canvas.Pt.new(9.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 17.50 * k), ui.canvas.Pt.new(21.00 * k, 19.16 * k), ui.canvas.Pt.new(19.66 * k, 20.50 * k), ui.canvas.Pt.new(18.00 * k, 20.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 20.50 * k), ui.canvas.Pt.new(16.34 * k, 20.50 * k), ui.canvas.Pt.new(15.00 * k, 19.16 * k), ui.canvas.Pt.new(15.00 * k, 17.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.00 * k, 17.50 * k), ui.canvas.Pt.new(15.00 * k, 15.84 * k), ui.canvas.Pt.new(16.34 * k, 14.50 * k), ui.canvas.Pt.new(18.00 * k, 14.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 14.50 * k), ui.canvas.Pt.new(19.66 * k, 14.50 * k), ui.canvas.Pt.new(21.00 * k, 15.84 * k), ui.canvas.Pt.new(21.00 * k, 17.50 * k), st)
+    c.line(ui.canvas.Pt.new(8.73 * k, 10.75 * k), ui.canvas.Pt.new(15.23 * k, 7.75 * k), st)
+    c.line(ui.canvas.Pt.new(8.73 * k, 13.25 * k), ui.canvas.Pt.new(15.23 * k, 16.25 * k), st)
+}
+
+fn draw_trash(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(18.85 * k, 16.37 * k), ui.canvas.Pt.new(19.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.50 * k, 6.00 * k), ui.canvas.Pt.new(4.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(4.50 * k, 6.00 * k), ui.canvas.Pt.new(5.15 * k, 16.37 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.15 * k, 16.37 * k), ui.canvas.Pt.new(5.32 * k, 19.04 * k), ui.canvas.Pt.new(5.40 * k, 20.37 * k), ui.canvas.Pt.new(6.26 * k, 21.19 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.26 * k, 21.19 * k), ui.canvas.Pt.new(7.13 * k, 22.00 * k), ui.canvas.Pt.new(8.47 * k, 22.00 * k), ui.canvas.Pt.new(11.14 * k, 22.00 * k), st)
+    c.line(ui.canvas.Pt.new(11.14 * k, 22.00 * k), ui.canvas.Pt.new(12.86 * k, 22.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.86 * k, 22.00 * k), ui.canvas.Pt.new(15.53 * k, 22.00 * k), ui.canvas.Pt.new(16.87 * k, 22.00 * k), ui.canvas.Pt.new(17.74 * k, 21.19 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.74 * k, 21.19 * k), ui.canvas.Pt.new(18.60 * k, 20.37 * k), ui.canvas.Pt.new(18.68 * k, 19.04 * k), ui.canvas.Pt.new(18.85 * k, 16.37 * k), st)
+    c.line(ui.canvas.Pt.new(15.50 * k, 6.00 * k), ui.canvas.Pt.new(21.00 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.50 * k, 6.00 * k), ui.canvas.Pt.new(15.37 * k, 4.98 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.37 * k, 4.98 * k), ui.canvas.Pt.new(15.16 * k, 3.28 * k), ui.canvas.Pt.new(13.71 * k, 2.00 * k), ui.canvas.Pt.new(12.00 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 2.00 * k), ui.canvas.Pt.new(10.29 * k, 2.00 * k), ui.canvas.Pt.new(8.84 * k, 3.28 * k), ui.canvas.Pt.new(8.63 * k, 4.98 * k), st)
+    c.line(ui.canvas.Pt.new(8.63 * k, 4.98 * k), ui.canvas.Pt.new(8.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.50 * k, 6.00 * k), ui.canvas.Pt.new(8.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 6.00 * k), ui.canvas.Pt.new(8.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.50 * k, 11.00 * k), ui.canvas.Pt.new(9.50 * k, 17.00 * k), st)
+    c.line(ui.canvas.Pt.new(14.50 * k, 11.00 * k), ui.canvas.Pt.new(14.50 * k, 17.00 * k), st)
+}
+
+fn draw_wrench(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(3.74 * k, 16.11 * k), ui.canvas.Pt.new(8.66 * k, 12.60 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.66 * k, 12.60 * k), ui.canvas.Pt.new(9.19 * k, 12.22 * k), ui.canvas.Pt.new(9.50 * k, 11.62 * k), ui.canvas.Pt.new(9.50 * k, 10.97 * k), st)
+    c.line(ui.canvas.Pt.new(9.50 * k, 10.97 * k), ui.canvas.Pt.new(9.50 * k, 7.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.50 * k, 7.50 * k), ui.canvas.Pt.new(9.50 * k, 4.74 * k), ui.canvas.Pt.new(11.74 * k, 2.50 * k), ui.canvas.Pt.new(14.50 * k, 2.50 * k), st)
+    c.line(ui.canvas.Pt.new(14.50 * k, 2.50 * k), ui.canvas.Pt.new(18.00 * k, 2.50 * k), st)
+    c.line(ui.canvas.Pt.new(18.00 * k, 2.50 * k), ui.canvas.Pt.new(14.98 * k, 6.81 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.98 * k, 6.81 * k), ui.canvas.Pt.new(14.70 * k, 7.21 * k), ui.canvas.Pt.new(14.75 * k, 7.75 * k), ui.canvas.Pt.new(15.09 * k, 8.09 * k), st)
+    c.line(ui.canvas.Pt.new(15.09 * k, 8.09 * k), ui.canvas.Pt.new(15.91 * k, 8.91 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.91 * k, 8.91 * k), ui.canvas.Pt.new(16.25 * k, 9.25 * k), ui.canvas.Pt.new(16.79 * k, 9.30 * k), ui.canvas.Pt.new(17.19 * k, 9.02 * k), st)
+    c.line(ui.canvas.Pt.new(17.19 * k, 9.02 * k), ui.canvas.Pt.new(21.50 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.50 * k, 6.00 * k), ui.canvas.Pt.new(21.50 * k, 9.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.50 * k, 9.50 * k), ui.canvas.Pt.new(21.50 * k, 12.26 * k), ui.canvas.Pt.new(19.26 * k, 14.50 * k), ui.canvas.Pt.new(16.50 * k, 14.50 * k), st)
+    c.line(ui.canvas.Pt.new(16.50 * k, 14.50 * k), ui.canvas.Pt.new(13.03 * k, 14.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.03 * k, 14.50 * k), ui.canvas.Pt.new(12.38 * k, 14.50 * k), ui.canvas.Pt.new(11.78 * k, 14.81 * k), ui.canvas.Pt.new(11.40 * k, 15.34 * k), st)
+    c.line(ui.canvas.Pt.new(11.40 * k, 15.34 * k), ui.canvas.Pt.new(7.89 * k, 20.26 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.89 * k, 20.26 * k), ui.canvas.Pt.new(7.33 * k, 21.04 * k), ui.canvas.Pt.new(6.43 * k, 21.50 * k), ui.canvas.Pt.new(5.47 * k, 21.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.47 * k, 21.50 * k), ui.canvas.Pt.new(3.83 * k, 21.50 * k), ui.canvas.Pt.new(2.50 * k, 20.17 * k), ui.canvas.Pt.new(2.50 * k, 18.53 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.50 * k, 18.53 * k), ui.canvas.Pt.new(2.50 * k, 17.57 * k), ui.canvas.Pt.new(2.96 * k, 16.67 * k), ui.canvas.Pt.new(3.74 * k, 16.11 * k), st)
+}
+
+fn draw_ellipsis(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(12.50 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.00 * k, 12.00 * k), ui.canvas.Pt.new(19.50 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(5.00 * k, 12.00 * k), ui.canvas.Pt.new(5.50 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 13.00 * k), ui.canvas.Pt.new(12.55 * k, 13.00 * k), ui.canvas.Pt.new(13.00 * k, 12.55 * k), ui.canvas.Pt.new(13.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 12.00 * k), ui.canvas.Pt.new(13.00 * k, 11.45 * k), ui.canvas.Pt.new(12.55 * k, 11.00 * k), ui.canvas.Pt.new(12.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 11.00 * k), ui.canvas.Pt.new(11.45 * k, 11.00 * k), ui.canvas.Pt.new(11.00 * k, 11.45 * k), ui.canvas.Pt.new(11.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 12.00 * k), ui.canvas.Pt.new(11.00 * k, 12.55 * k), ui.canvas.Pt.new(11.45 * k, 13.00 * k), ui.canvas.Pt.new(12.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.00 * k, 13.00 * k), ui.canvas.Pt.new(19.55 * k, 13.00 * k), ui.canvas.Pt.new(20.00 * k, 12.55 * k), ui.canvas.Pt.new(20.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 12.00 * k), ui.canvas.Pt.new(20.00 * k, 11.45 * k), ui.canvas.Pt.new(19.55 * k, 11.00 * k), ui.canvas.Pt.new(19.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.00 * k, 11.00 * k), ui.canvas.Pt.new(18.45 * k, 11.00 * k), ui.canvas.Pt.new(18.00 * k, 11.45 * k), ui.canvas.Pt.new(18.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 12.00 * k), ui.canvas.Pt.new(18.00 * k, 12.55 * k), ui.canvas.Pt.new(18.45 * k, 13.00 * k), ui.canvas.Pt.new(19.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.00 * k, 13.00 * k), ui.canvas.Pt.new(5.55 * k, 13.00 * k), ui.canvas.Pt.new(6.00 * k, 12.55 * k), ui.canvas.Pt.new(6.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.00 * k, 12.00 * k), ui.canvas.Pt.new(6.00 * k, 11.45 * k), ui.canvas.Pt.new(5.55 * k, 11.00 * k), ui.canvas.Pt.new(5.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.00 * k, 11.00 * k), ui.canvas.Pt.new(4.45 * k, 11.00 * k), ui.canvas.Pt.new(4.00 * k, 11.45 * k), ui.canvas.Pt.new(4.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.00 * k, 12.00 * k), ui.canvas.Pt.new(4.00 * k, 12.55 * k), ui.canvas.Pt.new(4.45 * k, 13.00 * k), ui.canvas.Pt.new(5.00 * k, 13.00 * k), st)
+}
+
+fn draw_list_filter(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(3.00 * k, 5.00 * k), ui.canvas.Pt.new(21.00 * k, 5.00 * k), st)
+    c.line(ui.canvas.Pt.new(6.00 * k, 12.00 * k), ui.canvas.Pt.new(18.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.00 * k, 19.00 * k), ui.canvas.Pt.new(15.00 * k, 19.00 * k), st)
+}
+
+fn draw_arrow_up_down(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(7.00 * k, 4.00 * k), ui.canvas.Pt.new(7.00 * k, 20.00 * k), st)
+    c.line(ui.canvas.Pt.new(17.00 * k, 19.00 * k), ui.canvas.Pt.new(17.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 7.00 * k), ui.canvas.Pt.new(10.00 * k, 7.00 * k), ui.canvas.Pt.new(7.79 * k, 4.00 * k), ui.canvas.Pt.new(7.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.00 * k, 4.00 * k), ui.canvas.Pt.new(6.21 * k, 4.00 * k), ui.canvas.Pt.new(4.00 * k, 7.00 * k), ui.canvas.Pt.new(4.00 * k, 7.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 17.00 * k), ui.canvas.Pt.new(20.00 * k, 17.00 * k), ui.canvas.Pt.new(17.79 * k, 20.00 * k), ui.canvas.Pt.new(17.00 * k, 20.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.00 * k, 20.00 * k), ui.canvas.Pt.new(16.21 * k, 20.00 * k), ui.canvas.Pt.new(14.00 * k, 17.00 * k), ui.canvas.Pt.new(14.00 * k, 17.00 * k), st)
+}
+
+fn draw_layout_grid(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 9.66 * k), ui.canvas.Pt.new(4.39 * k, 10.00 * k), ui.canvas.Pt.new(5.10 * k, 10.00 * k), ui.canvas.Pt.new(6.50 * k, 10.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.50 * k, 10.00 * k), ui.canvas.Pt.new(7.90 * k, 10.00 * k), ui.canvas.Pt.new(8.61 * k, 10.00 * k), ui.canvas.Pt.new(9.11 * k, 9.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.11 * k, 9.66 * k), ui.canvas.Pt.new(9.33 * k, 9.52 * k), ui.canvas.Pt.new(9.52 * k, 9.33 * k), ui.canvas.Pt.new(9.66 * k, 9.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.66 * k, 9.11 * k), ui.canvas.Pt.new(10.00 * k, 8.61 * k), ui.canvas.Pt.new(10.00 * k, 7.90 * k), ui.canvas.Pt.new(10.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 6.50 * k), ui.canvas.Pt.new(10.00 * k, 5.10 * k), ui.canvas.Pt.new(10.00 * k, 4.39 * k), ui.canvas.Pt.new(9.66 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.66 * k, 3.89 * k), ui.canvas.Pt.new(9.52 * k, 3.67 * k), ui.canvas.Pt.new(9.33 * k, 3.48 * k), ui.canvas.Pt.new(9.11 * k, 3.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.11 * k, 3.34 * k), ui.canvas.Pt.new(8.61 * k, 3.00 * k), ui.canvas.Pt.new(7.90 * k, 3.00 * k), ui.canvas.Pt.new(6.50 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.50 * k, 3.00 * k), ui.canvas.Pt.new(5.10 * k, 3.00 * k), ui.canvas.Pt.new(4.39 * k, 3.00 * k), ui.canvas.Pt.new(3.89 * k, 3.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 3.34 * k), ui.canvas.Pt.new(3.67 * k, 3.48 * k), ui.canvas.Pt.new(3.48 * k, 3.67 * k), ui.canvas.Pt.new(3.34 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.34 * k, 3.89 * k), ui.canvas.Pt.new(3.00 * k, 4.39 * k), ui.canvas.Pt.new(3.00 * k, 5.10 * k), ui.canvas.Pt.new(3.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 6.50 * k), ui.canvas.Pt.new(3.00 * k, 7.90 * k), ui.canvas.Pt.new(3.00 * k, 8.61 * k), ui.canvas.Pt.new(3.34 * k, 9.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.34 * k, 9.11 * k), ui.canvas.Pt.new(3.48 * k, 9.33 * k), ui.canvas.Pt.new(3.67 * k, 9.52 * k), ui.canvas.Pt.new(3.89 * k, 9.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.89 * k, 9.66 * k), ui.canvas.Pt.new(15.39 * k, 10.00 * k), ui.canvas.Pt.new(16.10 * k, 10.00 * k), ui.canvas.Pt.new(17.50 * k, 10.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.50 * k, 10.00 * k), ui.canvas.Pt.new(18.90 * k, 10.00 * k), ui.canvas.Pt.new(19.61 * k, 10.00 * k), ui.canvas.Pt.new(20.11 * k, 9.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 9.66 * k), ui.canvas.Pt.new(20.33 * k, 9.52 * k), ui.canvas.Pt.new(20.52 * k, 9.33 * k), ui.canvas.Pt.new(20.66 * k, 9.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.66 * k, 9.11 * k), ui.canvas.Pt.new(21.00 * k, 8.61 * k), ui.canvas.Pt.new(21.00 * k, 7.90 * k), ui.canvas.Pt.new(21.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 6.50 * k), ui.canvas.Pt.new(21.00 * k, 5.10 * k), ui.canvas.Pt.new(21.00 * k, 4.39 * k), ui.canvas.Pt.new(20.66 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.66 * k, 3.89 * k), ui.canvas.Pt.new(20.52 * k, 3.67 * k), ui.canvas.Pt.new(20.33 * k, 3.48 * k), ui.canvas.Pt.new(20.11 * k, 3.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 3.34 * k), ui.canvas.Pt.new(19.61 * k, 3.00 * k), ui.canvas.Pt.new(18.90 * k, 3.00 * k), ui.canvas.Pt.new(17.50 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.50 * k, 3.00 * k), ui.canvas.Pt.new(16.10 * k, 3.00 * k), ui.canvas.Pt.new(15.39 * k, 3.00 * k), ui.canvas.Pt.new(14.89 * k, 3.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.89 * k, 3.34 * k), ui.canvas.Pt.new(14.67 * k, 3.48 * k), ui.canvas.Pt.new(14.48 * k, 3.67 * k), ui.canvas.Pt.new(14.34 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.34 * k, 3.89 * k), ui.canvas.Pt.new(14.00 * k, 4.39 * k), ui.canvas.Pt.new(14.00 * k, 5.10 * k), ui.canvas.Pt.new(14.00 * k, 6.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 6.50 * k), ui.canvas.Pt.new(14.00 * k, 7.90 * k), ui.canvas.Pt.new(14.00 * k, 8.61 * k), ui.canvas.Pt.new(14.34 * k, 9.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.34 * k, 9.11 * k), ui.canvas.Pt.new(14.48 * k, 9.33 * k), ui.canvas.Pt.new(14.67 * k, 9.52 * k), ui.canvas.Pt.new(14.89 * k, 9.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 20.66 * k), ui.canvas.Pt.new(4.39 * k, 21.00 * k), ui.canvas.Pt.new(5.10 * k, 21.00 * k), ui.canvas.Pt.new(6.50 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.50 * k, 21.00 * k), ui.canvas.Pt.new(7.90 * k, 21.00 * k), ui.canvas.Pt.new(8.61 * k, 21.00 * k), ui.canvas.Pt.new(9.11 * k, 20.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.11 * k, 20.66 * k), ui.canvas.Pt.new(9.33 * k, 20.52 * k), ui.canvas.Pt.new(9.52 * k, 20.33 * k), ui.canvas.Pt.new(9.66 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.66 * k, 20.11 * k), ui.canvas.Pt.new(10.00 * k, 19.61 * k), ui.canvas.Pt.new(10.00 * k, 18.90 * k), ui.canvas.Pt.new(10.00 * k, 17.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 17.50 * k), ui.canvas.Pt.new(10.00 * k, 16.10 * k), ui.canvas.Pt.new(10.00 * k, 15.39 * k), ui.canvas.Pt.new(9.66 * k, 14.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.66 * k, 14.89 * k), ui.canvas.Pt.new(9.52 * k, 14.67 * k), ui.canvas.Pt.new(9.33 * k, 14.48 * k), ui.canvas.Pt.new(9.11 * k, 14.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.11 * k, 14.34 * k), ui.canvas.Pt.new(8.61 * k, 14.00 * k), ui.canvas.Pt.new(7.90 * k, 14.00 * k), ui.canvas.Pt.new(6.50 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.50 * k, 14.00 * k), ui.canvas.Pt.new(5.10 * k, 14.00 * k), ui.canvas.Pt.new(4.39 * k, 14.00 * k), ui.canvas.Pt.new(3.89 * k, 14.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 14.34 * k), ui.canvas.Pt.new(3.67 * k, 14.48 * k), ui.canvas.Pt.new(3.48 * k, 14.67 * k), ui.canvas.Pt.new(3.34 * k, 14.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.34 * k, 14.89 * k), ui.canvas.Pt.new(3.00 * k, 15.39 * k), ui.canvas.Pt.new(3.00 * k, 16.10 * k), ui.canvas.Pt.new(3.00 * k, 17.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 17.50 * k), ui.canvas.Pt.new(3.00 * k, 18.90 * k), ui.canvas.Pt.new(3.00 * k, 19.61 * k), ui.canvas.Pt.new(3.34 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.34 * k, 20.11 * k), ui.canvas.Pt.new(3.48 * k, 20.33 * k), ui.canvas.Pt.new(3.67 * k, 20.52 * k), ui.canvas.Pt.new(3.89 * k, 20.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.89 * k, 20.66 * k), ui.canvas.Pt.new(15.39 * k, 21.00 * k), ui.canvas.Pt.new(16.10 * k, 21.00 * k), ui.canvas.Pt.new(17.50 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.50 * k, 21.00 * k), ui.canvas.Pt.new(18.90 * k, 21.00 * k), ui.canvas.Pt.new(19.61 * k, 21.00 * k), ui.canvas.Pt.new(20.11 * k, 20.66 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 20.66 * k), ui.canvas.Pt.new(20.33 * k, 20.52 * k), ui.canvas.Pt.new(20.52 * k, 20.33 * k), ui.canvas.Pt.new(20.66 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.66 * k, 20.11 * k), ui.canvas.Pt.new(21.00 * k, 19.61 * k), ui.canvas.Pt.new(21.00 * k, 18.90 * k), ui.canvas.Pt.new(21.00 * k, 17.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 17.50 * k), ui.canvas.Pt.new(21.00 * k, 16.10 * k), ui.canvas.Pt.new(21.00 * k, 15.39 * k), ui.canvas.Pt.new(20.66 * k, 14.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.66 * k, 14.89 * k), ui.canvas.Pt.new(20.52 * k, 14.67 * k), ui.canvas.Pt.new(20.33 * k, 14.48 * k), ui.canvas.Pt.new(20.11 * k, 14.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 14.34 * k), ui.canvas.Pt.new(19.61 * k, 14.00 * k), ui.canvas.Pt.new(18.90 * k, 14.00 * k), ui.canvas.Pt.new(17.50 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.50 * k, 14.00 * k), ui.canvas.Pt.new(16.10 * k, 14.00 * k), ui.canvas.Pt.new(15.39 * k, 14.00 * k), ui.canvas.Pt.new(14.89 * k, 14.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.89 * k, 14.34 * k), ui.canvas.Pt.new(14.67 * k, 14.48 * k), ui.canvas.Pt.new(14.48 * k, 14.67 * k), ui.canvas.Pt.new(14.34 * k, 14.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.34 * k, 14.89 * k), ui.canvas.Pt.new(14.00 * k, 15.39 * k), ui.canvas.Pt.new(14.00 * k, 16.10 * k), ui.canvas.Pt.new(14.00 * k, 17.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 17.50 * k), ui.canvas.Pt.new(14.00 * k, 18.90 * k), ui.canvas.Pt.new(14.00 * k, 19.61 * k), ui.canvas.Pt.new(14.34 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.34 * k, 20.11 * k), ui.canvas.Pt.new(14.48 * k, 20.33 * k), ui.canvas.Pt.new(14.67 * k, 20.52 * k), ui.canvas.Pt.new(14.89 * k, 20.66 * k), st)
+}
+
+fn draw_panel_right(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(11.00 * k, 3.00 * k), ui.canvas.Pt.new(13.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 3.00 * k), ui.canvas.Pt.new(16.77 * k, 3.00 * k), ui.canvas.Pt.new(18.66 * k, 3.00 * k), ui.canvas.Pt.new(19.83 * k, 4.17 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.83 * k, 4.17 * k), ui.canvas.Pt.new(21.00 * k, 5.34 * k), ui.canvas.Pt.new(21.00 * k, 7.23 * k), ui.canvas.Pt.new(21.00 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 11.00 * k), ui.canvas.Pt.new(21.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 13.00 * k), ui.canvas.Pt.new(21.00 * k, 16.77 * k), ui.canvas.Pt.new(21.00 * k, 18.66 * k), ui.canvas.Pt.new(19.83 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.83 * k, 19.83 * k), ui.canvas.Pt.new(18.66 * k, 21.00 * k), ui.canvas.Pt.new(16.77 * k, 21.00 * k), ui.canvas.Pt.new(13.00 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(13.00 * k, 21.00 * k), ui.canvas.Pt.new(11.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 21.00 * k), ui.canvas.Pt.new(7.23 * k, 21.00 * k), ui.canvas.Pt.new(5.34 * k, 21.00 * k), ui.canvas.Pt.new(4.17 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 19.83 * k), ui.canvas.Pt.new(3.00 * k, 18.66 * k), ui.canvas.Pt.new(3.00 * k, 16.77 * k), ui.canvas.Pt.new(3.00 * k, 13.00 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 13.00 * k), ui.canvas.Pt.new(3.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 11.00 * k), ui.canvas.Pt.new(3.00 * k, 7.23 * k), ui.canvas.Pt.new(3.00 * k, 5.34 * k), ui.canvas.Pt.new(4.17 * k, 4.17 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 4.17 * k), ui.canvas.Pt.new(5.34 * k, 3.00 * k), ui.canvas.Pt.new(7.23 * k, 3.00 * k), ui.canvas.Pt.new(11.00 * k, 3.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.00 * k, 3.50 * k), ui.canvas.Pt.new(15.00 * k, 20.50 * k), st)
+}
+
+fn draw_panel_left(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(11.00 * k, 3.00 * k), ui.canvas.Pt.new(13.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 3.00 * k), ui.canvas.Pt.new(16.77 * k, 3.00 * k), ui.canvas.Pt.new(18.66 * k, 3.00 * k), ui.canvas.Pt.new(19.83 * k, 4.17 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.83 * k, 4.17 * k), ui.canvas.Pt.new(21.00 * k, 5.34 * k), ui.canvas.Pt.new(21.00 * k, 7.23 * k), ui.canvas.Pt.new(21.00 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 11.00 * k), ui.canvas.Pt.new(21.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.00 * k, 13.00 * k), ui.canvas.Pt.new(21.00 * k, 16.77 * k), ui.canvas.Pt.new(21.00 * k, 18.66 * k), ui.canvas.Pt.new(19.83 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.83 * k, 19.83 * k), ui.canvas.Pt.new(18.66 * k, 21.00 * k), ui.canvas.Pt.new(16.77 * k, 21.00 * k), ui.canvas.Pt.new(13.00 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(13.00 * k, 21.00 * k), ui.canvas.Pt.new(11.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 21.00 * k), ui.canvas.Pt.new(7.23 * k, 21.00 * k), ui.canvas.Pt.new(5.34 * k, 21.00 * k), ui.canvas.Pt.new(4.17 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 19.83 * k), ui.canvas.Pt.new(3.00 * k, 18.66 * k), ui.canvas.Pt.new(3.00 * k, 16.77 * k), ui.canvas.Pt.new(3.00 * k, 13.00 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 13.00 * k), ui.canvas.Pt.new(3.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 11.00 * k), ui.canvas.Pt.new(3.00 * k, 7.23 * k), ui.canvas.Pt.new(3.00 * k, 5.34 * k), ui.canvas.Pt.new(4.17 * k, 4.17 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 4.17 * k), ui.canvas.Pt.new(5.34 * k, 3.00 * k), ui.canvas.Pt.new(7.23 * k, 3.00 * k), ui.canvas.Pt.new(11.00 * k, 3.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.00 * k, 3.50 * k), ui.canvas.Pt.new(9.00 * k, 20.50 * k), st)
+}
+
+fn draw_x(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(18.00 * k, 6.00 * k), ui.canvas.Pt.new(12.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(6.00 * k, 18.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(18.00 * k, 18.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(6.00 * k, 6.00 * k), st)
+}
+
+fn draw_plus(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(11.99 * k, 4.00 * k), ui.canvas.Pt.new(11.99 * k, 20.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.99 * k, 12.00 * k), ui.canvas.Pt.new(3.99 * k, 12.00 * k), st)
+}
+
+fn draw_folder(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(13.67 * k, 6.49 * k), ui.canvas.Pt.new(16.00 * k, 6.49 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.00 * k, 6.49 * k), ui.canvas.Pt.new(18.83 * k, 6.49 * k), ui.canvas.Pt.new(20.24 * k, 6.49 * k), ui.canvas.Pt.new(21.12 * k, 7.37 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.12 * k, 7.37 * k), ui.canvas.Pt.new(22.00 * k, 8.25 * k), ui.canvas.Pt.new(22.00 * k, 9.67 * k), ui.canvas.Pt.new(22.00 * k, 12.49 * k), st)
+    c.line(ui.canvas.Pt.new(22.00 * k, 12.49 * k), ui.canvas.Pt.new(22.00 * k, 14.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 14.50 * k), ui.canvas.Pt.new(22.00 * k, 17.33 * k), ui.canvas.Pt.new(22.00 * k, 18.74 * k), ui.canvas.Pt.new(21.12 * k, 19.62 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.12 * k, 19.62 * k), ui.canvas.Pt.new(20.24 * k, 20.50 * k), ui.canvas.Pt.new(18.83 * k, 20.50 * k), ui.canvas.Pt.new(16.00 * k, 20.50 * k), st)
+    c.line(ui.canvas.Pt.new(16.00 * k, 20.50 * k), ui.canvas.Pt.new(8.00 * k, 20.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.00 * k, 20.50 * k), ui.canvas.Pt.new(5.17 * k, 20.50 * k), ui.canvas.Pt.new(3.76 * k, 20.50 * k), ui.canvas.Pt.new(2.88 * k, 19.62 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.88 * k, 19.62 * k), ui.canvas.Pt.new(2.00 * k, 18.74 * k), ui.canvas.Pt.new(2.00 * k, 17.33 * k), ui.canvas.Pt.new(2.00 * k, 14.50 * k), st)
+    c.line(ui.canvas.Pt.new(2.00 * k, 14.50 * k), ui.canvas.Pt.new(2.00 * k, 8.99 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 8.99 * k), ui.canvas.Pt.new(2.00 * k, 6.65 * k), ui.canvas.Pt.new(2.00 * k, 5.49 * k), ui.canvas.Pt.new(2.62 * k, 4.68 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.62 * k, 4.68 * k), ui.canvas.Pt.new(2.78 * k, 4.47 * k), ui.canvas.Pt.new(2.97 * k, 4.28 * k), ui.canvas.Pt.new(3.18 * k, 4.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.18 * k, 4.12 * k), ui.canvas.Pt.new(3.99 * k, 3.50 * k), ui.canvas.Pt.new(5.15 * k, 3.50 * k), ui.canvas.Pt.new(7.49 * k, 3.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.49 * k, 3.50 * k), ui.canvas.Pt.new(8.17 * k, 3.50 * k), ui.canvas.Pt.new(8.50 * k, 3.50 * k), ui.canvas.Pt.new(8.81 * k, 3.60 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.81 * k, 3.60 * k), ui.canvas.Pt.new(8.90 * k, 3.63 * k), ui.canvas.Pt.new(8.98 * k, 3.67 * k), ui.canvas.Pt.new(9.06 * k, 3.71 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.06 * k, 3.71 * k), ui.canvas.Pt.new(9.35 * k, 3.85 * k), ui.canvas.Pt.new(9.59 * k, 4.09 * k), ui.canvas.Pt.new(10.07 * k, 4.56 * k), st)
+    c.line(ui.canvas.Pt.new(10.07 * k, 4.56 * k), ui.canvas.Pt.new(10.85 * k, 5.33 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.85 * k, 5.33 * k), ui.canvas.Pt.new(11.43 * k, 5.91 * k), ui.canvas.Pt.new(11.71 * k, 6.19 * k), ui.canvas.Pt.new(12.08 * k, 6.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.08 * k, 6.34 * k), ui.canvas.Pt.new(12.45 * k, 6.49 * k), ui.canvas.Pt.new(12.85 * k, 6.49 * k), ui.canvas.Pt.new(13.67 * k, 6.49 * k), st)
+}
+
+fn draw_monitor(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(15.99 * k, 21.00 * k), ui.canvas.Pt.new(13.99 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(13.99 * k, 21.00 * k), ui.canvas.Pt.new(9.99 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.99 * k, 21.00 * k), ui.canvas.Pt.new(7.99 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.99 * k, 3.00 * k), ui.canvas.Pt.new(7.99 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.99 * k, 3.00 * k), ui.canvas.Pt.new(5.16 * k, 3.00 * k), ui.canvas.Pt.new(3.75 * k, 3.00 * k), ui.canvas.Pt.new(2.87 * k, 3.88 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.87 * k, 3.88 * k), ui.canvas.Pt.new(1.99 * k, 4.76 * k), ui.canvas.Pt.new(1.99 * k, 6.17 * k), ui.canvas.Pt.new(1.99 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(1.99 * k, 9.00 * k), ui.canvas.Pt.new(1.99 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(1.99 * k, 11.00 * k), ui.canvas.Pt.new(1.99 * k, 13.83 * k), ui.canvas.Pt.new(1.99 * k, 15.24 * k), ui.canvas.Pt.new(2.87 * k, 16.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.87 * k, 16.12 * k), ui.canvas.Pt.new(3.75 * k, 17.00 * k), ui.canvas.Pt.new(5.16 * k, 17.00 * k), ui.canvas.Pt.new(7.99 * k, 17.00 * k), st)
+    c.line(ui.canvas.Pt.new(7.99 * k, 17.00 * k), ui.canvas.Pt.new(15.99 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.99 * k, 17.00 * k), ui.canvas.Pt.new(18.82 * k, 17.00 * k), ui.canvas.Pt.new(20.23 * k, 17.00 * k), ui.canvas.Pt.new(21.11 * k, 16.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.11 * k, 16.12 * k), ui.canvas.Pt.new(21.99 * k, 15.24 * k), ui.canvas.Pt.new(21.99 * k, 13.83 * k), ui.canvas.Pt.new(21.99 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.99 * k, 11.00 * k), ui.canvas.Pt.new(21.99 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.99 * k, 9.00 * k), ui.canvas.Pt.new(21.99 * k, 6.17 * k), ui.canvas.Pt.new(21.99 * k, 4.76 * k), ui.canvas.Pt.new(21.11 * k, 3.88 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.11 * k, 3.88 * k), ui.canvas.Pt.new(20.23 * k, 3.00 * k), ui.canvas.Pt.new(18.82 * k, 3.00 * k), ui.canvas.Pt.new(15.99 * k, 3.00 * k), st)
+    c.line(ui.canvas.Pt.new(10.49 * k, 21.00 * k), ui.canvas.Pt.new(10.49 * k, 17.00 * k), st)
+    c.line(ui.canvas.Pt.new(13.49 * k, 17.00 * k), ui.canvas.Pt.new(13.49 * k, 21.00 * k), st)
+}
+
+fn draw_download(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 17.00 * k), ui.canvas.Pt.new(3.00 * k, 17.93 * k), ui.canvas.Pt.new(3.00 * k, 18.40 * k), ui.canvas.Pt.new(3.10 * k, 18.78 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.10 * k, 18.78 * k), ui.canvas.Pt.new(3.38 * k, 19.81 * k), ui.canvas.Pt.new(4.19 * k, 20.62 * k), ui.canvas.Pt.new(5.22 * k, 20.90 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.22 * k, 20.90 * k), ui.canvas.Pt.new(5.60 * k, 21.00 * k), ui.canvas.Pt.new(6.07 * k, 21.00 * k), ui.canvas.Pt.new(7.00 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(7.00 * k, 21.00 * k), ui.canvas.Pt.new(17.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.00 * k, 21.00 * k), ui.canvas.Pt.new(17.93 * k, 21.00 * k), ui.canvas.Pt.new(18.39 * k, 21.00 * k), ui.canvas.Pt.new(18.78 * k, 20.90 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.78 * k, 20.90 * k), ui.canvas.Pt.new(19.81 * k, 20.62 * k), ui.canvas.Pt.new(20.62 * k, 19.81 * k), ui.canvas.Pt.new(20.90 * k, 18.78 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.90 * k, 18.78 * k), ui.canvas.Pt.new(21.00 * k, 18.40 * k), ui.canvas.Pt.new(21.00 * k, 17.93 * k), ui.canvas.Pt.new(21.00 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.50 * k, 11.50 * k), ui.canvas.Pt.new(16.50 * k, 11.50 * k), ui.canvas.Pt.new(13.19 * k, 16.00 * k), ui.canvas.Pt.new(12.00 * k, 16.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 16.00 * k), ui.canvas.Pt.new(10.81 * k, 16.00 * k), ui.canvas.Pt.new(7.50 * k, 11.50 * k), ui.canvas.Pt.new(7.50 * k, 11.50 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 15.00 * k), ui.canvas.Pt.new(12.00 * k, 3.00 * k), st)
+}
+
+fn draw_file_text(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(8.00 * k, 18.00 * k), ui.canvas.Pt.new(16.00 * k, 18.00 * k), st)
+    c.line(ui.canvas.Pt.new(8.00 * k, 14.00 * k), ui.canvas.Pt.new(16.00 * k, 14.00 * k), st)
+    c.line(ui.canvas.Pt.new(8.00 * k, 10.00 * k), ui.canvas.Pt.new(10.00 * k, 10.00 * k), st)
+    c.line(ui.canvas.Pt.new(13.00 * k, 2.50 * k), ui.canvas.Pt.new(13.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 3.00 * k), ui.canvas.Pt.new(13.00 * k, 5.83 * k), ui.canvas.Pt.new(13.00 * k, 7.24 * k), ui.canvas.Pt.new(13.88 * k, 8.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.88 * k, 8.12 * k), ui.canvas.Pt.new(14.76 * k, 9.00 * k), ui.canvas.Pt.new(16.17 * k, 9.00 * k), ui.canvas.Pt.new(19.00 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.00 * k, 9.00 * k), ui.canvas.Pt.new(19.50 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(20.00 * k, 10.66 * k), ui.canvas.Pt.new(20.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 14.00 * k), ui.canvas.Pt.new(20.00 * k, 17.77 * k), ui.canvas.Pt.new(20.00 * k, 19.66 * k), ui.canvas.Pt.new(18.83 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 20.83 * k), ui.canvas.Pt.new(17.66 * k, 22.00 * k), ui.canvas.Pt.new(15.77 * k, 22.00 * k), ui.canvas.Pt.new(12.00 * k, 22.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 22.00 * k), ui.canvas.Pt.new(8.23 * k, 22.00 * k), ui.canvas.Pt.new(6.34 * k, 22.00 * k), ui.canvas.Pt.new(5.17 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.17 * k, 20.83 * k), ui.canvas.Pt.new(4.00 * k, 19.66 * k), ui.canvas.Pt.new(4.00 * k, 17.77 * k), ui.canvas.Pt.new(4.00 * k, 14.00 * k), st)
+    c.line(ui.canvas.Pt.new(4.00 * k, 14.00 * k), ui.canvas.Pt.new(4.00 * k, 9.46 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.00 * k, 9.46 * k), ui.canvas.Pt.new(4.00 * k, 6.21 * k), ui.canvas.Pt.new(4.00 * k, 4.59 * k), ui.canvas.Pt.new(4.89 * k, 3.49 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.89 * k, 3.49 * k), ui.canvas.Pt.new(5.07 * k, 3.27 * k), ui.canvas.Pt.new(5.27 * k, 3.07 * k), ui.canvas.Pt.new(5.49 * k, 2.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.49 * k, 2.89 * k), ui.canvas.Pt.new(6.59 * k, 2.00 * k), ui.canvas.Pt.new(8.21 * k, 2.00 * k), ui.canvas.Pt.new(11.46 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.46 * k, 2.00 * k), ui.canvas.Pt.new(12.16 * k, 2.00 * k), ui.canvas.Pt.new(12.51 * k, 2.00 * k), ui.canvas.Pt.new(12.84 * k, 2.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.84 * k, 2.11 * k), ui.canvas.Pt.new(12.90 * k, 2.14 * k), ui.canvas.Pt.new(12.97 * k, 2.17 * k), ui.canvas.Pt.new(13.03 * k, 2.20 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.03 * k, 2.20 * k), ui.canvas.Pt.new(13.34 * k, 2.34 * k), ui.canvas.Pt.new(13.59 * k, 2.59 * k), ui.canvas.Pt.new(14.09 * k, 3.09 * k), st)
+    c.line(ui.canvas.Pt.new(14.09 * k, 3.09 * k), ui.canvas.Pt.new(18.83 * k, 7.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 7.83 * k), ui.canvas.Pt.new(19.41 * k, 8.41 * k), ui.canvas.Pt.new(19.70 * k, 8.70 * k), ui.canvas.Pt.new(19.85 * k, 9.06 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.85 * k, 9.06 * k), ui.canvas.Pt.new(20.00 * k, 9.43 * k), ui.canvas.Pt.new(20.00 * k, 9.84 * k), ui.canvas.Pt.new(20.00 * k, 10.66 * k), st)
+}
+
+fn draw_file(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(13.00 * k, 2.50 * k), ui.canvas.Pt.new(13.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 3.00 * k), ui.canvas.Pt.new(13.00 * k, 5.83 * k), ui.canvas.Pt.new(13.00 * k, 7.24 * k), ui.canvas.Pt.new(13.88 * k, 8.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.88 * k, 8.12 * k), ui.canvas.Pt.new(14.76 * k, 9.00 * k), ui.canvas.Pt.new(16.17 * k, 9.00 * k), ui.canvas.Pt.new(19.00 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.00 * k, 9.00 * k), ui.canvas.Pt.new(19.50 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(20.00 * k, 10.66 * k), ui.canvas.Pt.new(20.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 14.00 * k), ui.canvas.Pt.new(20.00 * k, 17.77 * k), ui.canvas.Pt.new(20.00 * k, 19.66 * k), ui.canvas.Pt.new(18.83 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 20.83 * k), ui.canvas.Pt.new(17.66 * k, 22.00 * k), ui.canvas.Pt.new(15.77 * k, 22.00 * k), ui.canvas.Pt.new(12.00 * k, 22.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 22.00 * k), ui.canvas.Pt.new(8.23 * k, 22.00 * k), ui.canvas.Pt.new(6.34 * k, 22.00 * k), ui.canvas.Pt.new(5.17 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.17 * k, 20.83 * k), ui.canvas.Pt.new(4.00 * k, 19.66 * k), ui.canvas.Pt.new(4.00 * k, 17.77 * k), ui.canvas.Pt.new(4.00 * k, 14.00 * k), st)
+    c.line(ui.canvas.Pt.new(4.00 * k, 14.00 * k), ui.canvas.Pt.new(4.00 * k, 9.46 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.00 * k, 9.46 * k), ui.canvas.Pt.new(4.00 * k, 6.21 * k), ui.canvas.Pt.new(4.00 * k, 4.59 * k), ui.canvas.Pt.new(4.89 * k, 3.49 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.89 * k, 3.49 * k), ui.canvas.Pt.new(5.07 * k, 3.27 * k), ui.canvas.Pt.new(5.27 * k, 3.07 * k), ui.canvas.Pt.new(5.49 * k, 2.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.49 * k, 2.89 * k), ui.canvas.Pt.new(6.59 * k, 2.00 * k), ui.canvas.Pt.new(8.21 * k, 2.00 * k), ui.canvas.Pt.new(11.46 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.46 * k, 2.00 * k), ui.canvas.Pt.new(12.16 * k, 2.00 * k), ui.canvas.Pt.new(12.51 * k, 2.00 * k), ui.canvas.Pt.new(12.84 * k, 2.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.84 * k, 2.11 * k), ui.canvas.Pt.new(12.90 * k, 2.14 * k), ui.canvas.Pt.new(12.97 * k, 2.17 * k), ui.canvas.Pt.new(13.03 * k, 2.20 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.03 * k, 2.20 * k), ui.canvas.Pt.new(13.34 * k, 2.34 * k), ui.canvas.Pt.new(13.59 * k, 2.59 * k), ui.canvas.Pt.new(14.09 * k, 3.09 * k), st)
+    c.line(ui.canvas.Pt.new(14.09 * k, 3.09 * k), ui.canvas.Pt.new(18.83 * k, 7.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 7.83 * k), ui.canvas.Pt.new(19.41 * k, 8.41 * k), ui.canvas.Pt.new(19.70 * k, 8.70 * k), ui.canvas.Pt.new(19.85 * k, 9.06 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.85 * k, 9.06 * k), ui.canvas.Pt.new(20.00 * k, 9.43 * k), ui.canvas.Pt.new(20.00 * k, 9.84 * k), ui.canvas.Pt.new(20.00 * k, 10.66 * k), st)
+}
+
+fn draw_image(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.arc(ui.canvas.Pt.new(7.50 * k, 7.50 * k), 1.50 * k, 0.0, 6.2832, st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.50 * k, 12.00 * k), ui.canvas.Pt.new(2.50 * k, 7.52 * k), ui.canvas.Pt.new(2.50 * k, 5.28 * k), ui.canvas.Pt.new(3.89 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 3.89 * k), ui.canvas.Pt.new(5.28 * k, 2.50 * k), ui.canvas.Pt.new(7.52 * k, 2.50 * k), ui.canvas.Pt.new(12.00 * k, 2.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 2.50 * k), ui.canvas.Pt.new(16.48 * k, 2.50 * k), ui.canvas.Pt.new(18.72 * k, 2.50 * k), ui.canvas.Pt.new(20.11 * k, 3.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 3.89 * k), ui.canvas.Pt.new(21.50 * k, 5.28 * k), ui.canvas.Pt.new(21.50 * k, 7.52 * k), ui.canvas.Pt.new(21.50 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.50 * k, 12.00 * k), ui.canvas.Pt.new(21.50 * k, 16.48 * k), ui.canvas.Pt.new(21.50 * k, 18.72 * k), ui.canvas.Pt.new(20.11 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.11 * k, 20.11 * k), ui.canvas.Pt.new(18.72 * k, 21.50 * k), ui.canvas.Pt.new(16.48 * k, 21.50 * k), ui.canvas.Pt.new(12.00 * k, 21.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 21.50 * k), ui.canvas.Pt.new(7.52 * k, 21.50 * k), ui.canvas.Pt.new(5.28 * k, 21.50 * k), ui.canvas.Pt.new(3.89 * k, 20.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.89 * k, 20.11 * k), ui.canvas.Pt.new(2.50 * k, 18.72 * k), ui.canvas.Pt.new(2.50 * k, 16.48 * k), ui.canvas.Pt.new(2.50 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.00 * k, 21.00 * k), ui.canvas.Pt.new(9.37 * k, 15.78 * k), ui.canvas.Pt.new(14.27 * k, 8.88 * k), ui.canvas.Pt.new(21.50 * k, 13.54 * k), st)
+}
+
+fn draw_music(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.arc(ui.canvas.Pt.new(6.50 * k, 18.50 * k), 3.50 * k, 0.0, 6.2832, st)
+    c.arc(ui.canvas.Pt.new(18.00 * k, 16.00 * k), 3.00 * k, 0.0, 6.2832, st)
+    c.line(ui.canvas.Pt.new(10.00 * k, 18.50 * k), ui.canvas.Pt.new(10.00 * k, 7.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 7.00 * k), ui.canvas.Pt.new(10.00 * k, 6.08 * k), ui.canvas.Pt.new(10.00 * k, 5.61 * k), ui.canvas.Pt.new(10.26 * k, 5.33 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.26 * k, 5.33 * k), ui.canvas.Pt.new(10.53 * k, 5.04 * k), ui.canvas.Pt.new(11.02 * k, 5.00 * k), ui.canvas.Pt.new(12.00 * k, 4.92 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 4.92 * k), ui.canvas.Pt.new(16.02 * k, 4.57 * k), ui.canvas.Pt.new(18.91 * k, 3.26 * k), ui.canvas.Pt.new(20.36 * k, 2.41 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.36 * k, 2.41 * k), ui.canvas.Pt.new(20.65 * k, 2.24 * k), ui.canvas.Pt.new(20.80 * k, 2.15 * k), ui.canvas.Pt.new(20.90 * k, 2.21 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.90 * k, 2.21 * k), ui.canvas.Pt.new(21.00 * k, 2.26 * k), ui.canvas.Pt.new(21.00 * k, 2.43 * k), ui.canvas.Pt.new(21.00 * k, 2.77 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 2.77 * k), ui.canvas.Pt.new(21.00 * k, 16.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 10.00 * k), ui.canvas.Pt.new(15.87 * k, 10.00 * k), ui.canvas.Pt.new(19.78 * k, 7.67 * k), ui.canvas.Pt.new(21.00 * k, 7.00 * k), st)
+}
+
+fn draw_video(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 11.00 * k), ui.canvas.Pt.new(2.00 * k, 7.70 * k), ui.canvas.Pt.new(2.00 * k, 6.05 * k), ui.canvas.Pt.new(3.03 * k, 5.03 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.03 * k, 5.03 * k), ui.canvas.Pt.new(4.05 * k, 4.00 * k), ui.canvas.Pt.new(5.70 * k, 4.00 * k), ui.canvas.Pt.new(9.00 * k, 4.00 * k), st)
+    c.line(ui.canvas.Pt.new(9.00 * k, 4.00 * k), ui.canvas.Pt.new(10.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.00 * k, 4.00 * k), ui.canvas.Pt.new(13.30 * k, 4.00 * k), ui.canvas.Pt.new(14.95 * k, 4.00 * k), ui.canvas.Pt.new(15.97 * k, 5.03 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.97 * k, 5.03 * k), ui.canvas.Pt.new(17.00 * k, 6.05 * k), ui.canvas.Pt.new(17.00 * k, 7.70 * k), ui.canvas.Pt.new(17.00 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(17.00 * k, 11.00 * k), ui.canvas.Pt.new(17.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.00 * k, 13.00 * k), ui.canvas.Pt.new(17.00 * k, 16.30 * k), ui.canvas.Pt.new(17.00 * k, 17.95 * k), ui.canvas.Pt.new(15.97 * k, 18.97 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.97 * k, 18.97 * k), ui.canvas.Pt.new(14.95 * k, 20.00 * k), ui.canvas.Pt.new(13.30 * k, 20.00 * k), ui.canvas.Pt.new(10.00 * k, 20.00 * k), st)
+    c.line(ui.canvas.Pt.new(10.00 * k, 20.00 * k), ui.canvas.Pt.new(9.00 * k, 20.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 20.00 * k), ui.canvas.Pt.new(5.70 * k, 20.00 * k), ui.canvas.Pt.new(4.05 * k, 20.00 * k), ui.canvas.Pt.new(3.03 * k, 18.97 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.03 * k, 18.97 * k), ui.canvas.Pt.new(2.00 * k, 17.95 * k), ui.canvas.Pt.new(2.00 * k, 16.30 * k), ui.canvas.Pt.new(2.00 * k, 13.00 * k), st)
+    c.line(ui.canvas.Pt.new(2.00 * k, 13.00 * k), ui.canvas.Pt.new(2.00 * k, 11.00 * k), st)
+    c.line(ui.canvas.Pt.new(17.00 * k, 8.91 * k), ui.canvas.Pt.new(17.13 * k, 8.80 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.13 * k, 8.80 * k), ui.canvas.Pt.new(19.24 * k, 7.06 * k), ui.canvas.Pt.new(20.30 * k, 6.18 * k), ui.canvas.Pt.new(21.15 * k, 6.60 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.15 * k, 6.60 * k), ui.canvas.Pt.new(22.00 * k, 7.03 * k), ui.canvas.Pt.new(22.00 * k, 8.42 * k), ui.canvas.Pt.new(22.00 * k, 11.22 * k), st)
+    c.line(ui.canvas.Pt.new(22.00 * k, 11.22 * k), ui.canvas.Pt.new(22.00 * k, 12.78 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 12.78 * k), ui.canvas.Pt.new(22.00 * k, 15.58 * k), ui.canvas.Pt.new(22.00 * k, 16.97 * k), ui.canvas.Pt.new(21.15 * k, 17.40 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.15 * k, 17.40 * k), ui.canvas.Pt.new(20.30 * k, 17.82 * k), ui.canvas.Pt.new(19.24 * k, 16.94 * k), ui.canvas.Pt.new(17.13 * k, 15.20 * k), st)
+    c.line(ui.canvas.Pt.new(17.13 * k, 15.20 * k), ui.canvas.Pt.new(17.00 * k, 15.09 * k), st)
+    c.arc(ui.canvas.Pt.new(11.50 * k, 9.50 * k), 1.50 * k, 0.0, 6.2832, st)
+}
+
+fn draw_hard_drive(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(20.71 * k, 8.70 * k), ui.canvas.Pt.new(21.92 * k, 12.73 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.92 * k, 12.73 * k), ui.canvas.Pt.new(21.96 * k, 12.86 * k), ui.canvas.Pt.new(21.98 * k, 12.92 * k), ui.canvas.Pt.new(21.99 * k, 12.99 * k), st)
+    c.line(ui.canvas.Pt.new(21.99 * k, 12.99 * k), ui.canvas.Pt.new(21.99 * k, 13.01 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.99 * k, 13.01 * k), ui.canvas.Pt.new(22.00 * k, 13.08 * k), ui.canvas.Pt.new(22.00 * k, 13.15 * k), ui.canvas.Pt.new(22.00 * k, 13.28 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 13.28 * k), ui.canvas.Pt.new(22.00 * k, 16.78 * k), ui.canvas.Pt.new(22.00 * k, 18.53 * k), ui.canvas.Pt.new(20.98 * k, 19.67 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.98 * k, 19.67 * k), ui.canvas.Pt.new(20.88 * k, 19.78 * k), ui.canvas.Pt.new(20.78 * k, 19.88 * k), ui.canvas.Pt.new(20.67 * k, 19.98 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.67 * k, 19.98 * k), ui.canvas.Pt.new(19.53 * k, 21.00 * k), ui.canvas.Pt.new(17.78 * k, 21.00 * k), ui.canvas.Pt.new(14.28 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(14.28 * k, 21.00 * k), ui.canvas.Pt.new(9.72 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.72 * k, 21.00 * k), ui.canvas.Pt.new(6.22 * k, 21.00 * k), ui.canvas.Pt.new(4.47 * k, 21.00 * k), ui.canvas.Pt.new(3.33 * k, 19.98 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.33 * k, 19.98 * k), ui.canvas.Pt.new(3.22 * k, 19.88 * k), ui.canvas.Pt.new(3.12 * k, 19.78 * k), ui.canvas.Pt.new(3.02 * k, 19.67 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.02 * k, 19.67 * k), ui.canvas.Pt.new(2.00 * k, 18.53 * k), ui.canvas.Pt.new(2.00 * k, 16.78 * k), ui.canvas.Pt.new(2.00 * k, 13.28 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 13.28 * k), ui.canvas.Pt.new(2.00 * k, 13.15 * k), ui.canvas.Pt.new(2.00 * k, 13.08 * k), ui.canvas.Pt.new(2.01 * k, 13.01 * k), st)
+    c.line(ui.canvas.Pt.new(2.01 * k, 13.01 * k), ui.canvas.Pt.new(2.01 * k, 12.99 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.01 * k, 12.99 * k), ui.canvas.Pt.new(2.02 * k, 12.92 * k), ui.canvas.Pt.new(2.04 * k, 12.86 * k), ui.canvas.Pt.new(2.08 * k, 12.73 * k), st)
+    c.line(ui.canvas.Pt.new(2.08 * k, 12.73 * k), ui.canvas.Pt.new(3.29 * k, 8.70 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.29 * k, 8.70 * k), ui.canvas.Pt.new(4.11 * k, 5.95 * k), ui.canvas.Pt.new(4.53 * k, 4.58 * k), ui.canvas.Pt.new(5.59 * k, 3.79 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.59 * k, 3.79 * k), ui.canvas.Pt.new(6.65 * k, 3.00 * k), ui.canvas.Pt.new(8.08 * k, 3.00 * k), ui.canvas.Pt.new(10.95 * k, 3.00 * k), st)
+    c.line(ui.canvas.Pt.new(10.95 * k, 3.00 * k), ui.canvas.Pt.new(13.05 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.05 * k, 3.00 * k), ui.canvas.Pt.new(15.92 * k, 3.00 * k), ui.canvas.Pt.new(17.35 * k, 3.00 * k), ui.canvas.Pt.new(18.41 * k, 3.79 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.41 * k, 3.79 * k), ui.canvas.Pt.new(19.47 * k, 4.58 * k), ui.canvas.Pt.new(19.89 * k, 5.95 * k), ui.canvas.Pt.new(20.71 * k, 8.70 * k), st)
+    c.line(ui.canvas.Pt.new(2.00 * k, 13.00 * k), ui.canvas.Pt.new(22.00 * k, 13.00 * k), st)
+    c.line(ui.canvas.Pt.new(18.12 * k, 17.00 * k), ui.canvas.Pt.new(18.00 * k, 17.00 * k), st)
+    c.line(ui.canvas.Pt.new(14.12 * k, 17.00 * k), ui.canvas.Pt.new(14.00 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.25 * k, 17.00 * k), ui.canvas.Pt.new(18.25 * k, 17.14 * k), ui.canvas.Pt.new(18.14 * k, 17.25 * k), ui.canvas.Pt.new(18.00 * k, 17.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 17.25 * k), ui.canvas.Pt.new(17.86 * k, 17.25 * k), ui.canvas.Pt.new(17.75 * k, 17.14 * k), ui.canvas.Pt.new(17.75 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.75 * k, 17.00 * k), ui.canvas.Pt.new(17.75 * k, 16.86 * k), ui.canvas.Pt.new(17.86 * k, 16.75 * k), ui.canvas.Pt.new(18.00 * k, 16.75 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 16.75 * k), ui.canvas.Pt.new(18.14 * k, 16.75 * k), ui.canvas.Pt.new(18.25 * k, 16.86 * k), ui.canvas.Pt.new(18.25 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.25 * k, 17.00 * k), ui.canvas.Pt.new(14.25 * k, 17.14 * k), ui.canvas.Pt.new(14.14 * k, 17.25 * k), ui.canvas.Pt.new(14.00 * k, 17.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 17.25 * k), ui.canvas.Pt.new(13.86 * k, 17.25 * k), ui.canvas.Pt.new(13.75 * k, 17.14 * k), ui.canvas.Pt.new(13.75 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.75 * k, 17.00 * k), ui.canvas.Pt.new(13.75 * k, 16.86 * k), ui.canvas.Pt.new(13.86 * k, 16.75 * k), ui.canvas.Pt.new(14.00 * k, 16.75 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 16.75 * k), ui.canvas.Pt.new(14.14 * k, 16.75 * k), ui.canvas.Pt.new(14.25 * k, 16.86 * k), ui.canvas.Pt.new(14.25 * k, 17.00 * k), st)
+}
+
+fn draw_settings(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(3.96 * k, 10.58 * k), ui.canvas.Pt.new(3.03 * k, 9.07 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.03 * k, 9.07 * k), ui.canvas.Pt.new(2.75 * k, 8.60 * k), ui.canvas.Pt.new(2.74 * k, 8.01 * k), ui.canvas.Pt.new(3.02 * k, 7.53 * k), st)
+    c.line(ui.canvas.Pt.new(3.02 * k, 7.53 * k), ui.canvas.Pt.new(3.64 * k, 6.47 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.64 * k, 6.47 * k), ui.canvas.Pt.new(3.91 * k, 6.00 * k), ui.canvas.Pt.new(4.42 * k, 5.72 * k), ui.canvas.Pt.new(4.96 * k, 5.73 * k), st)
+    c.line(ui.canvas.Pt.new(4.96 * k, 5.73 * k), ui.canvas.Pt.new(6.69 * k, 5.76 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.69 * k, 5.76 * k), ui.canvas.Pt.new(6.93 * k, 5.77 * k), ui.canvas.Pt.new(7.15 * k, 5.69 * k), ui.canvas.Pt.new(7.34 * k, 5.55 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.34 * k, 5.55 * k), ui.canvas.Pt.new(7.80 * k, 5.22 * k), ui.canvas.Pt.new(8.28 * k, 4.93 * k), ui.canvas.Pt.new(8.80 * k, 4.70 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.80 * k, 4.70 * k), ui.canvas.Pt.new(9.01 * k, 4.61 * k), ui.canvas.Pt.new(9.19 * k, 4.45 * k), ui.canvas.Pt.new(9.30 * k, 4.25 * k), st)
+    c.line(ui.canvas.Pt.new(9.30 * k, 4.25 * k), ui.canvas.Pt.new(10.12 * k, 2.78 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.12 * k, 2.78 * k), ui.canvas.Pt.new(10.38 * k, 2.30 * k), ui.canvas.Pt.new(10.89 * k, 2.01 * k), ui.canvas.Pt.new(11.43 * k, 2.01 * k), st)
+    c.line(ui.canvas.Pt.new(11.43 * k, 2.01 * k), ui.canvas.Pt.new(12.69 * k, 2.01 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.69 * k, 2.01 * k), ui.canvas.Pt.new(13.24 * k, 2.01 * k), ui.canvas.Pt.new(13.74 * k, 2.30 * k), ui.canvas.Pt.new(14.00 * k, 2.78 * k), st)
+    c.line(ui.canvas.Pt.new(14.00 * k, 2.78 * k), ui.canvas.Pt.new(14.82 * k, 4.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.82 * k, 4.25 * k), ui.canvas.Pt.new(14.93 * k, 4.45 * k), ui.canvas.Pt.new(15.11 * k, 4.61 * k), ui.canvas.Pt.new(15.32 * k, 4.70 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.32 * k, 4.70 * k), ui.canvas.Pt.new(15.84 * k, 4.93 * k), ui.canvas.Pt.new(16.33 * k, 5.22 * k), ui.canvas.Pt.new(16.78 * k, 5.55 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.78 * k, 5.55 * k), ui.canvas.Pt.new(16.97 * k, 5.69 * k), ui.canvas.Pt.new(17.20 * k, 5.77 * k), ui.canvas.Pt.new(17.43 * k, 5.76 * k), st)
+    c.line(ui.canvas.Pt.new(17.43 * k, 5.76 * k), ui.canvas.Pt.new(19.16 * k, 5.73 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.16 * k, 5.73 * k), ui.canvas.Pt.new(19.71 * k, 5.72 * k), ui.canvas.Pt.new(20.22 * k, 6.00 * k), ui.canvas.Pt.new(20.49 * k, 6.47 * k), st)
+    c.line(ui.canvas.Pt.new(20.49 * k, 6.47 * k), ui.canvas.Pt.new(21.11 * k, 7.53 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.11 * k, 7.53 * k), ui.canvas.Pt.new(21.39 * k, 8.01 * k), ui.canvas.Pt.new(21.38 * k, 8.60 * k), ui.canvas.Pt.new(21.09 * k, 9.07 * k), st)
+    c.line(ui.canvas.Pt.new(21.09 * k, 9.07 * k), ui.canvas.Pt.new(20.17 * k, 10.58 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.17 * k, 10.58 * k), ui.canvas.Pt.new(20.05 * k, 10.78 * k), ui.canvas.Pt.new(20.00 * k, 11.01 * k), ui.canvas.Pt.new(20.02 * k, 11.24 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.02 * k, 11.24 * k), ui.canvas.Pt.new(20.07 * k, 11.75 * k), ui.canvas.Pt.new(20.07 * k, 12.27 * k), ui.canvas.Pt.new(20.02 * k, 12.77 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.02 * k, 12.77 * k), ui.canvas.Pt.new(20.00 * k, 13.00 * k), ui.canvas.Pt.new(20.05 * k, 13.24 * k), ui.canvas.Pt.new(20.17 * k, 13.43 * k), st)
+    c.line(ui.canvas.Pt.new(20.17 * k, 13.43 * k), ui.canvas.Pt.new(21.09 * k, 14.94 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.09 * k, 14.94 * k), ui.canvas.Pt.new(21.38 * k, 15.42 * k), ui.canvas.Pt.new(21.39 * k, 16.01 * k), ui.canvas.Pt.new(21.11 * k, 16.48 * k), st)
+    c.line(ui.canvas.Pt.new(21.11 * k, 16.48 * k), ui.canvas.Pt.new(20.49 * k, 17.54 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.49 * k, 17.54 * k), ui.canvas.Pt.new(20.22 * k, 18.02 * k), ui.canvas.Pt.new(19.71 * k, 18.30 * k), ui.canvas.Pt.new(19.16 * k, 18.29 * k), st)
+    c.line(ui.canvas.Pt.new(19.16 * k, 18.29 * k), ui.canvas.Pt.new(17.43 * k, 18.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(17.43 * k, 18.25 * k), ui.canvas.Pt.new(17.20 * k, 18.25 * k), ui.canvas.Pt.new(16.97 * k, 18.33 * k), ui.canvas.Pt.new(16.78 * k, 18.47 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.78 * k, 18.47 * k), ui.canvas.Pt.new(16.33 * k, 18.80 * k), ui.canvas.Pt.new(15.84 * k, 19.08 * k), ui.canvas.Pt.new(15.32 * k, 19.31 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.32 * k, 19.31 * k), ui.canvas.Pt.new(15.11 * k, 19.41 * k), ui.canvas.Pt.new(14.93 * k, 19.56 * k), ui.canvas.Pt.new(14.82 * k, 19.77 * k), st)
+    c.line(ui.canvas.Pt.new(14.82 * k, 19.77 * k), ui.canvas.Pt.new(14.00 * k, 21.24 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.00 * k, 21.24 * k), ui.canvas.Pt.new(13.74 * k, 21.71 * k), ui.canvas.Pt.new(13.24 * k, 22.01 * k), ui.canvas.Pt.new(12.69 * k, 22.01 * k), st)
+    c.line(ui.canvas.Pt.new(12.69 * k, 22.01 * k), ui.canvas.Pt.new(11.43 * k, 22.01 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.43 * k, 22.01 * k), ui.canvas.Pt.new(10.89 * k, 22.01 * k), ui.canvas.Pt.new(10.38 * k, 21.71 * k), ui.canvas.Pt.new(10.12 * k, 21.24 * k), st)
+    c.line(ui.canvas.Pt.new(10.12 * k, 21.24 * k), ui.canvas.Pt.new(9.30 * k, 19.77 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.30 * k, 19.77 * k), ui.canvas.Pt.new(9.19 * k, 19.56 * k), ui.canvas.Pt.new(9.01 * k, 19.41 * k), ui.canvas.Pt.new(8.80 * k, 19.31 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.80 * k, 19.31 * k), ui.canvas.Pt.new(8.28 * k, 19.08 * k), ui.canvas.Pt.new(7.80 * k, 18.80 * k), ui.canvas.Pt.new(7.34 * k, 18.47 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.34 * k, 18.47 * k), ui.canvas.Pt.new(7.15 * k, 18.33 * k), ui.canvas.Pt.new(6.93 * k, 18.25 * k), ui.canvas.Pt.new(6.69 * k, 18.25 * k), st)
+    c.line(ui.canvas.Pt.new(6.69 * k, 18.25 * k), ui.canvas.Pt.new(4.96 * k, 18.29 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.96 * k, 18.29 * k), ui.canvas.Pt.new(4.42 * k, 18.30 * k), ui.canvas.Pt.new(3.91 * k, 18.01 * k), ui.canvas.Pt.new(3.64 * k, 17.54 * k), st)
+    c.line(ui.canvas.Pt.new(3.64 * k, 17.54 * k), ui.canvas.Pt.new(3.02 * k, 16.48 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.02 * k, 16.48 * k), ui.canvas.Pt.new(2.74 * k, 16.01 * k), ui.canvas.Pt.new(2.75 * k, 15.42 * k), ui.canvas.Pt.new(3.03 * k, 14.94 * k), st)
+    c.line(ui.canvas.Pt.new(3.03 * k, 14.94 * k), ui.canvas.Pt.new(3.96 * k, 13.43 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.96 * k, 13.43 * k), ui.canvas.Pt.new(4.08 * k, 13.24 * k), ui.canvas.Pt.new(4.12 * k, 13.00 * k), ui.canvas.Pt.new(4.10 * k, 12.77 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.10 * k, 12.77 * k), ui.canvas.Pt.new(4.05 * k, 12.27 * k), ui.canvas.Pt.new(4.05 * k, 11.75 * k), ui.canvas.Pt.new(4.10 * k, 11.24 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.10 * k, 11.24 * k), ui.canvas.Pt.new(4.12 * k, 11.01 * k), ui.canvas.Pt.new(4.08 * k, 10.78 * k), ui.canvas.Pt.new(3.96 * k, 10.58 * k), st)
+    c.arc(ui.canvas.Pt.new(12.06 * k, 12.01 * k), 3.50 * k, 0.0, 6.2832, st)
+}
+
+fn draw_square_terminal(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(7.49 * k, 7.50 * k), ui.canvas.Pt.new(8.72 * k, 8.56 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.72 * k, 8.56 * k), ui.canvas.Pt.new(9.23 * k, 9.00 * k), ui.canvas.Pt.new(9.49 * k, 9.22 * k), ui.canvas.Pt.new(9.49 * k, 9.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.49 * k, 9.50 * k), ui.canvas.Pt.new(9.49 * k, 9.78 * k), ui.canvas.Pt.new(9.23 * k, 10.00 * k), ui.canvas.Pt.new(8.72 * k, 10.44 * k), st)
+    c.line(ui.canvas.Pt.new(8.72 * k, 10.44 * k), ui.canvas.Pt.new(7.49 * k, 11.50 * k), st)
+    c.line(ui.canvas.Pt.new(11.49 * k, 12.50 * k), ui.canvas.Pt.new(15.49 * k, 12.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.99 * k, 21.00 * k), ui.canvas.Pt.new(15.74 * k, 21.00 * k), ui.canvas.Pt.new(17.62 * k, 21.00 * k), ui.canvas.Pt.new(18.93 * k, 20.05 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.93 * k, 20.05 * k), ui.canvas.Pt.new(19.36 * k, 19.74 * k), ui.canvas.Pt.new(19.73 * k, 19.36 * k), ui.canvas.Pt.new(20.04 * k, 18.94 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.04 * k, 18.94 * k), ui.canvas.Pt.new(20.99 * k, 17.62 * k), ui.canvas.Pt.new(20.99 * k, 15.75 * k), ui.canvas.Pt.new(20.99 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.99 * k, 12.00 * k), ui.canvas.Pt.new(20.99 * k, 8.25 * k), ui.canvas.Pt.new(20.99 * k, 6.38 * k), ui.canvas.Pt.new(20.04 * k, 5.06 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.04 * k, 5.06 * k), ui.canvas.Pt.new(19.73 * k, 4.64 * k), ui.canvas.Pt.new(19.36 * k, 4.26 * k), ui.canvas.Pt.new(18.93 * k, 3.95 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.93 * k, 3.95 * k), ui.canvas.Pt.new(17.62 * k, 3.00 * k), ui.canvas.Pt.new(15.74 * k, 3.00 * k), ui.canvas.Pt.new(11.99 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.99 * k, 3.00 * k), ui.canvas.Pt.new(8.24 * k, 3.00 * k), ui.canvas.Pt.new(6.37 * k, 3.00 * k), ui.canvas.Pt.new(5.05 * k, 3.95 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.05 * k, 3.95 * k), ui.canvas.Pt.new(4.63 * k, 4.26 * k), ui.canvas.Pt.new(4.26 * k, 4.64 * k), ui.canvas.Pt.new(3.95 * k, 5.06 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.95 * k, 5.06 * k), ui.canvas.Pt.new(2.99 * k, 6.38 * k), ui.canvas.Pt.new(2.99 * k, 8.25 * k), ui.canvas.Pt.new(2.99 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.99 * k, 12.00 * k), ui.canvas.Pt.new(2.99 * k, 15.75 * k), ui.canvas.Pt.new(2.99 * k, 17.62 * k), ui.canvas.Pt.new(3.95 * k, 18.94 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.95 * k, 18.94 * k), ui.canvas.Pt.new(4.26 * k, 19.36 * k), ui.canvas.Pt.new(4.63 * k, 19.74 * k), ui.canvas.Pt.new(5.05 * k, 20.05 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.05 * k, 20.05 * k), ui.canvas.Pt.new(6.37 * k, 21.00 * k), ui.canvas.Pt.new(8.24 * k, 21.00 * k), ui.canvas.Pt.new(11.99 * k, 21.00 * k), st)
+}
+
+fn draw_list_checks(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(11.00 * k, 6.00 * k), ui.canvas.Pt.new(21.00 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(11.00 * k, 12.00 * k), ui.canvas.Pt.new(21.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(11.00 * k, 18.00 * k), ui.canvas.Pt.new(21.00 * k, 18.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 7.39 * k), ui.canvas.Pt.new(3.00 * k, 7.39 * k), ui.canvas.Pt.new(4.00 * k, 8.04 * k), ui.canvas.Pt.new(4.50 * k, 9.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.50 * k, 9.00 * k), ui.canvas.Pt.new(4.50 * k, 9.00 * k), ui.canvas.Pt.new(6.00 * k, 5.25 * k), ui.canvas.Pt.new(8.00 * k, 4.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 18.39 * k), ui.canvas.Pt.new(3.00 * k, 18.39 * k), ui.canvas.Pt.new(4.00 * k, 19.04 * k), ui.canvas.Pt.new(4.50 * k, 20.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.50 * k, 20.00 * k), ui.canvas.Pt.new(4.50 * k, 20.00 * k), ui.canvas.Pt.new(6.00 * k, 16.25 * k), ui.canvas.Pt.new(8.00 * k, 15.00 * k), st)
+}
+
+fn draw_folder_plus(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(13.67 * k, 6.49 * k), ui.canvas.Pt.new(16.00 * k, 6.49 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.00 * k, 6.49 * k), ui.canvas.Pt.new(18.83 * k, 6.49 * k), ui.canvas.Pt.new(20.24 * k, 6.49 * k), ui.canvas.Pt.new(21.12 * k, 7.37 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.12 * k, 7.37 * k), ui.canvas.Pt.new(22.00 * k, 8.25 * k), ui.canvas.Pt.new(22.00 * k, 9.67 * k), ui.canvas.Pt.new(22.00 * k, 12.49 * k), st)
+    c.line(ui.canvas.Pt.new(22.00 * k, 12.49 * k), ui.canvas.Pt.new(22.00 * k, 14.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 14.50 * k), ui.canvas.Pt.new(22.00 * k, 17.33 * k), ui.canvas.Pt.new(22.00 * k, 18.74 * k), ui.canvas.Pt.new(21.12 * k, 19.62 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.12 * k, 19.62 * k), ui.canvas.Pt.new(20.24 * k, 20.50 * k), ui.canvas.Pt.new(18.83 * k, 20.50 * k), ui.canvas.Pt.new(16.00 * k, 20.50 * k), st)
+    c.line(ui.canvas.Pt.new(16.00 * k, 20.50 * k), ui.canvas.Pt.new(8.00 * k, 20.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.00 * k, 20.50 * k), ui.canvas.Pt.new(5.17 * k, 20.50 * k), ui.canvas.Pt.new(3.76 * k, 20.50 * k), ui.canvas.Pt.new(2.88 * k, 19.62 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.88 * k, 19.62 * k), ui.canvas.Pt.new(2.00 * k, 18.74 * k), ui.canvas.Pt.new(2.00 * k, 17.33 * k), ui.canvas.Pt.new(2.00 * k, 14.50 * k), st)
+    c.line(ui.canvas.Pt.new(2.00 * k, 14.50 * k), ui.canvas.Pt.new(2.00 * k, 8.99 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 8.99 * k), ui.canvas.Pt.new(2.00 * k, 6.65 * k), ui.canvas.Pt.new(2.00 * k, 5.49 * k), ui.canvas.Pt.new(2.62 * k, 4.68 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.62 * k, 4.68 * k), ui.canvas.Pt.new(2.78 * k, 4.47 * k), ui.canvas.Pt.new(2.97 * k, 4.28 * k), ui.canvas.Pt.new(3.18 * k, 4.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.18 * k, 4.12 * k), ui.canvas.Pt.new(3.99 * k, 3.50 * k), ui.canvas.Pt.new(5.15 * k, 3.50 * k), ui.canvas.Pt.new(7.49 * k, 3.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.49 * k, 3.50 * k), ui.canvas.Pt.new(8.17 * k, 3.50 * k), ui.canvas.Pt.new(8.50 * k, 3.50 * k), ui.canvas.Pt.new(8.81 * k, 3.60 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.81 * k, 3.60 * k), ui.canvas.Pt.new(8.90 * k, 3.63 * k), ui.canvas.Pt.new(8.98 * k, 3.67 * k), ui.canvas.Pt.new(9.06 * k, 3.71 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.06 * k, 3.71 * k), ui.canvas.Pt.new(9.35 * k, 3.85 * k), ui.canvas.Pt.new(9.59 * k, 4.09 * k), ui.canvas.Pt.new(10.07 * k, 4.56 * k), st)
+    c.line(ui.canvas.Pt.new(10.07 * k, 4.56 * k), ui.canvas.Pt.new(10.85 * k, 5.33 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.85 * k, 5.33 * k), ui.canvas.Pt.new(11.43 * k, 5.91 * k), ui.canvas.Pt.new(11.71 * k, 6.19 * k), ui.canvas.Pt.new(12.08 * k, 6.34 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.08 * k, 6.34 * k), ui.canvas.Pt.new(12.45 * k, 6.49 * k), ui.canvas.Pt.new(12.85 * k, 6.49 * k), ui.canvas.Pt.new(13.67 * k, 6.49 * k), st)
+    c.line(ui.canvas.Pt.new(11.99 * k, 10.50 * k), ui.canvas.Pt.new(11.99 * k, 13.49 * k), st)
+    c.line(ui.canvas.Pt.new(11.99 * k, 13.49 * k), ui.canvas.Pt.new(11.99 * k, 16.50 * k), st)
+    c.line(ui.canvas.Pt.new(11.99 * k, 13.49 * k), ui.canvas.Pt.new(15.00 * k, 13.49 * k), st)
+    c.line(ui.canvas.Pt.new(11.99 * k, 13.49 * k), ui.canvas.Pt.new(9.00 * k, 13.49 * k), st)
+}
+
+fn draw_file_plus(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(12.00 * k, 12.00 * k), ui.canvas.Pt.new(12.00 * k, 18.00 * k), st)
+    c.line(ui.canvas.Pt.new(15.01 * k, 14.99 * k), ui.canvas.Pt.new(9.01 * k, 14.99 * k), st)
+    c.line(ui.canvas.Pt.new(13.00 * k, 2.50 * k), ui.canvas.Pt.new(13.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.00 * k, 3.00 * k), ui.canvas.Pt.new(13.00 * k, 5.83 * k), ui.canvas.Pt.new(13.00 * k, 7.24 * k), ui.canvas.Pt.new(13.88 * k, 8.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.88 * k, 8.12 * k), ui.canvas.Pt.new(14.76 * k, 9.00 * k), ui.canvas.Pt.new(16.17 * k, 9.00 * k), ui.canvas.Pt.new(19.00 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(19.00 * k, 9.00 * k), ui.canvas.Pt.new(19.50 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(20.00 * k, 10.66 * k), ui.canvas.Pt.new(20.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 14.00 * k), ui.canvas.Pt.new(20.00 * k, 17.77 * k), ui.canvas.Pt.new(20.00 * k, 19.66 * k), ui.canvas.Pt.new(18.83 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 20.83 * k), ui.canvas.Pt.new(17.66 * k, 22.00 * k), ui.canvas.Pt.new(15.77 * k, 22.00 * k), ui.canvas.Pt.new(12.00 * k, 22.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 22.00 * k), ui.canvas.Pt.new(8.23 * k, 22.00 * k), ui.canvas.Pt.new(6.34 * k, 22.00 * k), ui.canvas.Pt.new(5.17 * k, 20.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.17 * k, 20.83 * k), ui.canvas.Pt.new(4.00 * k, 19.66 * k), ui.canvas.Pt.new(4.00 * k, 17.77 * k), ui.canvas.Pt.new(4.00 * k, 14.00 * k), st)
+    c.line(ui.canvas.Pt.new(4.00 * k, 14.00 * k), ui.canvas.Pt.new(4.00 * k, 9.46 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.00 * k, 9.46 * k), ui.canvas.Pt.new(4.00 * k, 6.21 * k), ui.canvas.Pt.new(4.00 * k, 4.59 * k), ui.canvas.Pt.new(4.89 * k, 3.49 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.89 * k, 3.49 * k), ui.canvas.Pt.new(5.07 * k, 3.27 * k), ui.canvas.Pt.new(5.27 * k, 3.07 * k), ui.canvas.Pt.new(5.49 * k, 2.89 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.49 * k, 2.89 * k), ui.canvas.Pt.new(6.59 * k, 2.00 * k), ui.canvas.Pt.new(8.21 * k, 2.00 * k), ui.canvas.Pt.new(11.46 * k, 2.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.46 * k, 2.00 * k), ui.canvas.Pt.new(12.16 * k, 2.00 * k), ui.canvas.Pt.new(12.51 * k, 2.00 * k), ui.canvas.Pt.new(12.84 * k, 2.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.84 * k, 2.11 * k), ui.canvas.Pt.new(12.90 * k, 2.14 * k), ui.canvas.Pt.new(12.97 * k, 2.17 * k), ui.canvas.Pt.new(13.03 * k, 2.20 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(13.03 * k, 2.20 * k), ui.canvas.Pt.new(13.34 * k, 2.34 * k), ui.canvas.Pt.new(13.59 * k, 2.59 * k), ui.canvas.Pt.new(14.09 * k, 3.09 * k), st)
+    c.line(ui.canvas.Pt.new(14.09 * k, 3.09 * k), ui.canvas.Pt.new(18.83 * k, 7.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 7.83 * k), ui.canvas.Pt.new(19.41 * k, 8.41 * k), ui.canvas.Pt.new(19.70 * k, 8.70 * k), ui.canvas.Pt.new(19.85 * k, 9.06 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.85 * k, 9.06 * k), ui.canvas.Pt.new(20.00 * k, 9.43 * k), ui.canvas.Pt.new(20.00 * k, 9.84 * k), ui.canvas.Pt.new(20.00 * k, 10.66 * k), st)
+}
+
+fn draw_folder_open(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(3.94 * k, 21.00 * k), ui.canvas.Pt.new(14.94 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(14.94 * k, 21.00 * k), ui.canvas.Pt.new(17.13 * k, 21.00 * k), ui.canvas.Pt.new(18.23 * k, 21.00 * k), ui.canvas.Pt.new(19.04 * k, 20.39 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.04 * k, 20.39 * k), ui.canvas.Pt.new(19.84 * k, 19.78 * k), ui.canvas.Pt.new(20.13 * k, 18.72 * k), ui.canvas.Pt.new(20.72 * k, 16.61 * k), st)
+    c.line(ui.canvas.Pt.new(20.72 * k, 16.61 * k), ui.canvas.Pt.new(21.92 * k, 12.29 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.92 * k, 12.29 * k), ui.canvas.Pt.new(21.97 * k, 12.10 * k), ui.canvas.Pt.new(22.00 * k, 11.90 * k), ui.canvas.Pt.new(22.00 * k, 11.70 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 11.70 * k), ui.canvas.Pt.new(22.00 * k, 10.48 * k), ui.canvas.Pt.new(21.02 * k, 9.50 * k), ui.canvas.Pt.new(19.80 * k, 9.50 * k), st)
+    c.line(ui.canvas.Pt.new(19.80 * k, 9.50 * k), ui.canvas.Pt.new(12.56 * k, 9.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.56 * k, 9.50 * k), ui.canvas.Pt.new(10.51 * k, 9.50 * k), ui.canvas.Pt.new(9.49 * k, 9.50 * k), ui.canvas.Pt.new(8.72 * k, 10.03 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.72 * k, 10.03 * k), ui.canvas.Pt.new(8.59 * k, 10.11 * k), ui.canvas.Pt.new(8.47 * k, 10.21 * k), ui.canvas.Pt.new(8.36 * k, 10.31 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(8.36 * k, 10.31 * k), ui.canvas.Pt.new(7.68 * k, 10.95 * k), ui.canvas.Pt.new(7.47 * k, 11.95 * k), ui.canvas.Pt.new(7.03 * k, 13.96 * k), st)
+    c.line(ui.canvas.Pt.new(7.03 * k, 13.96 * k), ui.canvas.Pt.new(5.83 * k, 19.47 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(5.83 * k, 19.47 * k), ui.canvas.Pt.new(5.64 * k, 20.36 * k), ui.canvas.Pt.new(4.85 * k, 21.00 * k), ui.canvas.Pt.new(3.94 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.94 * k, 21.00 * k), ui.canvas.Pt.new(2.87 * k, 21.00 * k), ui.canvas.Pt.new(2.00 * k, 20.13 * k), ui.canvas.Pt.new(2.00 * k, 19.06 * k), st)
+    c.line(ui.canvas.Pt.new(2.00 * k, 19.06 * k), ui.canvas.Pt.new(2.00 * k, 7.77 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 7.77 * k), ui.canvas.Pt.new(2.00 * k, 5.54 * k), ui.canvas.Pt.new(2.00 * k, 4.42 * k), ui.canvas.Pt.new(2.68 * k, 3.72 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.68 * k, 3.72 * k), ui.canvas.Pt.new(2.70 * k, 3.71 * k), ui.canvas.Pt.new(2.71 * k, 3.70 * k), ui.canvas.Pt.new(2.72 * k, 3.68 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.72 * k, 3.68 * k), ui.canvas.Pt.new(3.42 * k, 3.00 * k), ui.canvas.Pt.new(4.54 * k, 3.00 * k), ui.canvas.Pt.new(6.77 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(6.77 * k, 3.00 * k), ui.canvas.Pt.new(7.37 * k, 3.00 * k), ui.canvas.Pt.new(7.67 * k, 3.00 * k), ui.canvas.Pt.new(7.95 * k, 3.11 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.95 * k, 3.11 * k), ui.canvas.Pt.new(7.95 * k, 3.11 * k), ui.canvas.Pt.new(7.96 * k, 3.12 * k), ui.canvas.Pt.new(7.96 * k, 3.12 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.96 * k, 3.12 * k), ui.canvas.Pt.new(8.23 * k, 3.23 * k), ui.canvas.Pt.new(8.45 * k, 3.45 * k), ui.canvas.Pt.new(8.87 * k, 3.87 * k), st)
+    c.line(ui.canvas.Pt.new(8.87 * k, 3.87 * k), ui.canvas.Pt.new(9.62 * k, 4.62 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.62 * k, 4.62 * k), ui.canvas.Pt.new(10.05 * k, 5.05 * k), ui.canvas.Pt.new(10.27 * k, 5.27 * k), ui.canvas.Pt.new(10.55 * k, 5.39 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(10.55 * k, 5.39 * k), ui.canvas.Pt.new(10.82 * k, 5.50 * k), ui.canvas.Pt.new(11.13 * k, 5.50 * k), ui.canvas.Pt.new(11.74 * k, 5.50 * k), st)
+    c.line(ui.canvas.Pt.new(11.74 * k, 5.50 * k), ui.canvas.Pt.new(16.50 * k, 5.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(16.50 * k, 5.50 * k), ui.canvas.Pt.new(17.52 * k, 5.50 * k), ui.canvas.Pt.new(18.04 * k, 5.50 * k), ui.canvas.Pt.new(18.45 * k, 5.65 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.45 * k, 5.65 * k), ui.canvas.Pt.new(19.09 * k, 5.90 * k), ui.canvas.Pt.new(19.60 * k, 6.41 * k), ui.canvas.Pt.new(19.85 * k, 7.05 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(19.85 * k, 7.05 * k), ui.canvas.Pt.new(20.00 * k, 7.46 * k), ui.canvas.Pt.new(20.00 * k, 7.98 * k), ui.canvas.Pt.new(20.00 * k, 9.00 * k), st)
+}
+
+fn draw_info(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.arc(ui.canvas.Pt.new(12.00 * k, 12.00 * k), 10.00 * k, 0.0, 6.2832, st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 16.00 * k), ui.canvas.Pt.new(12.00 * k, 12.00 * k), st)
+    c.line(ui.canvas.Pt.new(11.88 * k, 8.25 * k), ui.canvas.Pt.new(12.00 * k, 8.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.75 * k, 8.25 * k), ui.canvas.Pt.new(11.75 * k, 8.11 * k), ui.canvas.Pt.new(11.86 * k, 8.00 * k), ui.canvas.Pt.new(12.00 * k, 8.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 8.00 * k), ui.canvas.Pt.new(12.14 * k, 8.00 * k), ui.canvas.Pt.new(12.25 * k, 8.11 * k), ui.canvas.Pt.new(12.25 * k, 8.25 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.25 * k, 8.25 * k), ui.canvas.Pt.new(12.25 * k, 8.39 * k), ui.canvas.Pt.new(12.14 * k, 8.50 * k), ui.canvas.Pt.new(12.00 * k, 8.50 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 8.50 * k), ui.canvas.Pt.new(11.86 * k, 8.50 * k), ui.canvas.Pt.new(11.75 * k, 8.39 * k), ui.canvas.Pt.new(11.75 * k, 8.25 * k), st)
+}
+
+fn draw_check(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(5.00 * k, 13.26 * k), ui.canvas.Pt.new(7.59 * k, 15.96 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(7.59 * k, 15.96 * k), ui.canvas.Pt.new(8.25 * k, 16.65 * k), ui.canvas.Pt.new(8.59 * k, 17.00 * k), ui.canvas.Pt.new(9.00 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 17.00 * k), ui.canvas.Pt.new(9.41 * k, 17.00 * k), ui.canvas.Pt.new(9.75 * k, 16.65 * k), ui.canvas.Pt.new(10.41 * k, 15.96 * k), st)
+    c.line(ui.canvas.Pt.new(10.41 * k, 15.96 * k), ui.canvas.Pt.new(19.00 * k, 7.00 * k), st)
+}
+
+fn draw_eye(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 8.00 * k), ui.canvas.Pt.new(2.00 * k, 8.00 * k), ui.canvas.Pt.new(6.48 * k, 3.00 * k), ui.canvas.Pt.new(12.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 3.00 * k), ui.canvas.Pt.new(17.52 * k, 3.00 * k), ui.canvas.Pt.new(22.00 * k, 8.00 * k), ui.canvas.Pt.new(22.00 * k, 8.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.54 * k, 13.04 * k), ui.canvas.Pt.new(21.85 * k, 13.47 * k), ui.canvas.Pt.new(22.00 * k, 13.68 * k), ui.canvas.Pt.new(22.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(22.00 * k, 14.00 * k), ui.canvas.Pt.new(22.00 * k, 14.32 * k), ui.canvas.Pt.new(21.85 * k, 14.53 * k), ui.canvas.Pt.new(21.54 * k, 14.96 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(21.54 * k, 14.96 * k), ui.canvas.Pt.new(20.18 * k, 16.87 * k), ui.canvas.Pt.new(16.69 * k, 21.00 * k), ui.canvas.Pt.new(12.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 21.00 * k), ui.canvas.Pt.new(7.31 * k, 21.00 * k), ui.canvas.Pt.new(3.82 * k, 16.87 * k), ui.canvas.Pt.new(2.46 * k, 14.96 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.46 * k, 14.96 * k), ui.canvas.Pt.new(2.15 * k, 14.53 * k), ui.canvas.Pt.new(2.00 * k, 14.32 * k), ui.canvas.Pt.new(2.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.00 * k, 14.00 * k), ui.canvas.Pt.new(2.00 * k, 13.68 * k), ui.canvas.Pt.new(2.15 * k, 13.47 * k), ui.canvas.Pt.new(2.46 * k, 13.04 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(2.46 * k, 13.04 * k), ui.canvas.Pt.new(3.82 * k, 11.13 * k), ui.canvas.Pt.new(7.31 * k, 7.00 * k), ui.canvas.Pt.new(12.00 * k, 7.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 7.00 * k), ui.canvas.Pt.new(16.69 * k, 7.00 * k), ui.canvas.Pt.new(20.18 * k, 11.13 * k), ui.canvas.Pt.new(21.54 * k, 13.04 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(15.00 * k, 14.00 * k), ui.canvas.Pt.new(15.00 * k, 12.34 * k), ui.canvas.Pt.new(13.66 * k, 11.00 * k), ui.canvas.Pt.new(12.00 * k, 11.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 11.00 * k), ui.canvas.Pt.new(10.34 * k, 11.00 * k), ui.canvas.Pt.new(9.00 * k, 12.34 * k), ui.canvas.Pt.new(9.00 * k, 14.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(9.00 * k, 14.00 * k), ui.canvas.Pt.new(9.00 * k, 15.66 * k), ui.canvas.Pt.new(10.34 * k, 17.00 * k), ui.canvas.Pt.new(12.00 * k, 17.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(12.00 * k, 17.00 * k), ui.canvas.Pt.new(13.66 * k, 17.00 * k), ui.canvas.Pt.new(15.00 * k, 15.66 * k), ui.canvas.Pt.new(15.00 * k, 14.00 * k), st)
+}
+
+fn draw_external_link(mut c: ui.canvas.Ctx, k: f32, st: ui.canvas.StrokeStyle) {
+    c.line(ui.canvas.Pt.new(15.00 * k, 3.00 * k), ui.canvas.Pt.new(18.00 * k, 3.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.00 * k, 3.00 * k), ui.canvas.Pt.new(19.41 * k, 3.00 * k), ui.canvas.Pt.new(20.12 * k, 3.00 * k), ui.canvas.Pt.new(20.56 * k, 3.44 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.56 * k, 3.44 * k), ui.canvas.Pt.new(21.00 * k, 3.88 * k), ui.canvas.Pt.new(21.00 * k, 4.59 * k), ui.canvas.Pt.new(21.00 * k, 6.00 * k), st)
+    c.line(ui.canvas.Pt.new(21.00 * k, 6.00 * k), ui.canvas.Pt.new(21.00 * k, 9.00 * k), st)
+    c.line(ui.canvas.Pt.new(20.00 * k, 4.00 * k), ui.canvas.Pt.new(11.00 * k, 13.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(20.00 * k, 13.00 * k), ui.canvas.Pt.new(20.00 * k, 16.77 * k), ui.canvas.Pt.new(20.00 * k, 18.66 * k), ui.canvas.Pt.new(18.83 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(18.83 * k, 19.83 * k), ui.canvas.Pt.new(17.66 * k, 21.00 * k), ui.canvas.Pt.new(15.77 * k, 21.00 * k), ui.canvas.Pt.new(12.00 * k, 21.00 * k), st)
+    c.line(ui.canvas.Pt.new(12.00 * k, 21.00 * k), ui.canvas.Pt.new(11.00 * k, 21.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(11.00 * k, 21.00 * k), ui.canvas.Pt.new(7.23 * k, 21.00 * k), ui.canvas.Pt.new(5.34 * k, 21.00 * k), ui.canvas.Pt.new(4.17 * k, 19.83 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 19.83 * k), ui.canvas.Pt.new(3.00 * k, 18.66 * k), ui.canvas.Pt.new(3.00 * k, 16.77 * k), ui.canvas.Pt.new(3.00 * k, 13.00 * k), st)
+    c.line(ui.canvas.Pt.new(3.00 * k, 13.00 * k), ui.canvas.Pt.new(3.00 * k, 12.00 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(3.00 * k, 12.00 * k), ui.canvas.Pt.new(3.00 * k, 8.23 * k), ui.canvas.Pt.new(3.00 * k, 6.34 * k), ui.canvas.Pt.new(4.17 * k, 5.17 * k), st)
+    c.cubic_bezier(ui.canvas.Pt.new(4.17 * k, 5.17 * k), ui.canvas.Pt.new(5.34 * k, 4.00 * k), ui.canvas.Pt.new(7.23 * k, 4.00 * k), ui.canvas.Pt.new(11.00 * k, 4.00 * k), st)
+}
+
+pub fn stroke_icon(mut c: ui.canvas.Ctx, id: Ico, k: f32, st: ui.canvas.StrokeStyle) {
+    match id {
+        .ArrowLeft => draw_arrow_left(mut c, k, st)
+        .ArrowRight => draw_arrow_right(mut c, k, st)
+        .ArrowUp => draw_arrow_up(mut c, k, st)
+        .RotateCw => draw_rotate_cw(mut c, k, st)
+        .House => draw_house(mut c, k, st)
+        .ChevronRight => draw_chevron_right(mut c, k, st)
+        .ChevronDown => draw_chevron_down(mut c, k, st)
+        .ChevronUp => draw_chevron_up(mut c, k, st)
+        .Search => draw_search(mut c, k, st)
+        .CirclePlus => draw_circle_plus(mut c, k, st)
+        .Scissors => draw_scissors(mut c, k, st)
+        .Copy => draw_copy(mut c, k, st)
+        .ClipboardPaste => draw_clipboard_paste(mut c, k, st)
+        .TextCursorInput => draw_text_cursor_input(mut c, k, st)
+        .Share2 => draw_share_2(mut c, k, st)
+        .Trash => draw_trash(mut c, k, st)
+        .Wrench => draw_wrench(mut c, k, st)
+        .Ellipsis => draw_ellipsis(mut c, k, st)
+        .ListFilter => draw_list_filter(mut c, k, st)
+        .ArrowUpDown => draw_arrow_up_down(mut c, k, st)
+        .LayoutGrid => draw_layout_grid(mut c, k, st)
+        .PanelRight => draw_panel_right(mut c, k, st)
+        .PanelLeft => draw_panel_left(mut c, k, st)
+        .X => draw_x(mut c, k, st)
+        .Plus => draw_plus(mut c, k, st)
+        .Folder => draw_folder(mut c, k, st)
+        .Monitor => draw_monitor(mut c, k, st)
+        .Download => draw_download(mut c, k, st)
+        .FileText => draw_file_text(mut c, k, st)
+        .File => draw_file(mut c, k, st)
+        .Image => draw_image(mut c, k, st)
+        .Music => draw_music(mut c, k, st)
+        .Video => draw_video(mut c, k, st)
+        .HardDrive => draw_hard_drive(mut c, k, st)
+        .Settings => draw_settings(mut c, k, st)
+        .SquareTerminal => draw_square_terminal(mut c, k, st)
+        .ListChecks => draw_list_checks(mut c, k, st)
+        .FolderPlus => draw_folder_plus(mut c, k, st)
+        .FilePlus => draw_file_plus(mut c, k, st)
+        .FolderOpen => draw_folder_open(mut c, k, st)
+        .Info => draw_info(mut c, k, st)
+        .Check => draw_check(mut c, k, st)
+        .Eye => draw_eye(mut c, k, st)
+        .ExternalLink => draw_external_link(mut c, k, st)
+        .Pin => draw_pin(mut c, k, st)
+    }
+}

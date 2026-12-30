@@ -1,0 +1,15 @@
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+.blood/
+__pycache__/
+dist/
+rustyfiles/
+CLAUDE.md
+AGENTS.md
+assets/*.ico
+assets/*.png

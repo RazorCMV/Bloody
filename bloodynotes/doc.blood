@@ -1,0 +1,746 @@
+namespace bloodynotes
+
+pub const NONE: u64 = 18446744073709551615
+
+pub const CHUNK: u64 = 4096
+
+@derive(Copy, Eq)
+pub struct Piece {
+    pub src: u32
+    pub start: u64
+    pub len: u64
+}
+
+pub struct Edit {
+    pub pos: u64
+    pub removed: Vec<Piece>
+    pub inserted: Vec<Piece>
+    pub removed_len: u64
+    pub inserted_len: u64
+    pub cursor: u64
+    pub anchor: u64
+    pub id: u64
+}
+
+pub struct Doc {
+    pub h: u32
+    pub path: str = ""
+    pub name: str = ""
+    pub pieces: Vec<Piece> = []
+    pub len: u64 = 0
+    pub undo: Vec<Edit> = []
+    pub redo: Vec<Edit> = []
+    pub next_id: u64 = 1
+    pub saved_id: u64 = 0
+    pub encoding: u32 = 0
+    pub crlf: bool = true
+    pub cursor: u64 = 0
+    pub anchor: u64 = 0
+    pub top: u64 = 0
+    pub sub: u64 = 0
+    pub hcol: u64 = 0
+    pub goal: Option<u64> = .None
+    pub typing: bool = false
+    pub ends: Vec<u64> = []
+    pub disk: Vec<Piece> = []
+    pub disk_encoding: u32 = 0
+    pub disk_is_orig: bool = false
+    pub saving: Option<Pending> = .None
+    pub rich: bool = false
+    pub foreign: bool = false
+}
+
+pub struct Pending {
+    pub path: str
+    pub id: u64
+    pub encoding: u32
+    pub disk: Vec<Piece>
+    pub ahead: bool = false
+}
+
+pub const IN_PLACE_LIMIT: u64 = 134217728
+
+pub fn is_rtf(path: str) -> bool { path.lower().ends_with(".rtf") }
+
+fn Doc.index(mut d: Doc) {
+    d.ends.clear()
+    let at: u64 = 0
+    for p in d.pieces {
+        at += p.len
+        d.ends.push(at)
+    }
+}
+
+fn Doc.seek(d: Doc, pos: u64) -> (u64, u64) {
+    let lo: u64 = 0
+    let hi = d.ends.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if d.ends[mid] <= pos { lo = mid + 1 } else { hi = mid }
+    }
+    (lo, if lo == 0 { 0 } else { d.ends[lo - 1] })
+}
+
+pub fn Doc.revision(d: Doc) -> u64 {
+    let n = d.undo.len()
+    if n == 0 { 0 } else { d.undo[n - 1].id }
+}
+
+fn u64_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+
+fn Doc.reset(mut d: Doc) needs { bloodynotes.Native } {
+    d.len = bloodynotes.Native.len(d.h)
+    d.pieces.clear()
+    if d.len > 0 { d.pieces.push(Piece { src: 0, start: 0, len: d.len }) }
+    d.undo.clear()
+    d.redo.clear()
+    d.saved_id = 0
+    d.typing = false
+    d.index()
+    d.disk = d.pieces.clone()
+    d.disk_is_orig = bloodynotes.Native.mapped(d.h) == 1
+}
+
+pub fn Doc.untitled() -> Doc needs { bloodynotes.Native } {
+    Doc { h: bloodynotes.Native.new_doc() }
+}
+
+pub fn Doc.open(path: str) -> Option<Doc> needs { bloodynotes.Native } {
+    let bytes = std.bytes.of_str(path)
+    let h = bloodynotes.Native.open(bytes.view_of())
+    if h == 0 { return .None }
+    let d = Doc { h, path: path.clone() }
+    d.reset()
+    d.encoding = bloodynotes.Native.encoding(h)
+    d.crlf = bloodynotes.Native.crlf(h) == 1
+    d.disk_encoding = d.encoding
+    if d.encoding >= 2 { d.disk_is_orig = false }
+    .Some(d)
+}
+
+pub fn Doc.dirty(d: Doc) -> bool {
+    d.revision() != d.saved_id
+}
+
+fn Doc.share(d: Doc) needs { bloodynotes.Native } {
+    bloodynotes.Native.pieces_clear()
+    for p in d.pieces { bloodynotes.Native.piece(p.src, p.start, p.len) }
+}
+
+pub fn Doc.read_into(d: Doc, pos: u64, len: u64, mut out: Vec<u8>) needs { bloodynotes.Native } {
+    let want = len
+    let from = pos
+    let (first, at) = d.seek(pos)
+    for i in first..d.pieces.len() {
+        if want == 0 { break }
+        let p = d.pieces[i]
+        if from < at + p.len {
+            let off = from - at
+            let take = u64_min(p.len - off, want)
+            let done: u64 = 0
+            while done < take {
+                let n = bloodynotes.Native.load(d.h, p.src, p.start + off + done, take - done)
+                if n == 0 { return }
+                for i in 0..n { out.push(bloodynotes.Native.at(i).to_u8()) }
+                done += n.to_u64()
+            }
+            from += take
+            want -= take
+        }
+        at += p.len
+    }
+}
+
+pub fn Doc.read(d: Doc, pos: u64, len: u64) -> Vec<u8> needs { bloodynotes.Native } {
+    let out: Vec<u8> = []
+    d.read_into(pos, len, mut out)
+    out
+}
+
+pub fn Doc.byte(d: Doc, pos: u64) -> u8 needs { bloodynotes.Native } {
+    if pos >= d.len { return 0 }
+    let b = d.read(pos, 1)
+    if b.len() == 0 { 0 } else { b[0] }
+}
+
+pub fn Doc.first_nl(d: Doc, from: u64, to: u64) -> Option<u64> needs { bloodynotes.Native } {
+    let (first, at) = d.seek(from)
+    for i in first..d.pieces.len() {
+        let p = d.pieces[i]
+        let end = at + p.len
+        if end > from && at < to {
+            let a = if from > at { from - at } else { 0 }
+            let b = u64_min(to - at, p.len)
+            let found = bloodynotes.Native.first_nl(d.h, p.src, p.start + a, b - a)
+            if found != NONE { return .Some(at + a + found) }
+        }
+        if end >= to { break }
+        at = end
+    }
+    .None
+}
+
+pub fn Doc.last_nl(d: Doc, from: u64, to: u64) -> Option<u64> needs { bloodynotes.Native } {
+    let best: Option<u64> = .None
+    let (first, at) = d.seek(from)
+    for i in first..d.pieces.len() {
+        let p = d.pieces[i]
+        let end = at + p.len
+        if end > from && at < to {
+            let a = if from > at { from - at } else { 0 }
+            let b = u64_min(to - at, p.len)
+            let found = bloodynotes.Native.last_nl(d.h, p.src, p.start + a, b - a)
+            if found != NONE { best = .Some(at + a + found) }
+        }
+        if end >= to { break }
+        at = end
+    }
+    best
+}
+
+// A row starts at the beginning of the text, after every newline, and at every multiple of CHUNK
+// that has no newline in the CHUNK bytes before it. Each rule looks only nearby, so finding a row
+// never means reading a long line from its start.
+
+pub fn Doc.row_start(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    let b = pos / CHUNK * CHUNK
+    if d.last_nl(b, pos) is .Some(n) { return n + 1 }
+    if b == 0 { return 0 }
+    match d.last_nl(b - CHUNK, b) {
+        .Some(n) => n + 1
+        .None => b
+    }
+}
+
+pub fn Doc.next_row(d: Doc, start: u64) -> Option<u64> needs { bloodynotes.Native } {
+    let at = start
+    while at < d.len {
+        let m = at / CHUNK * CHUNK + CHUNK
+        let stop = u64_min(m, d.len)
+        if d.first_nl(at, stop) is .Some(n) { return .Some(n + 1) }
+        if m > d.len { return .None }
+        if d.last_nl(m - CHUNK, m) is .None { return .Some(m) }
+        at = m
+    }
+    .None
+}
+
+pub struct Row {
+    pub start: u64
+    pub bytes: Vec<u8>
+    pub next: Option<u64>
+}
+
+pub fn Doc.row(d: Doc, start: u64) -> Row needs { bloodynotes.Native } {
+    let next = d.next_row(start)
+    let end = next ?? d.len
+    let bytes = d.read(start, end - start)
+    let n = bytes.len()
+    if n > 0 && bytes[n - 1] == '\n' {
+        bytes.truncate(n - 1)
+        if n > 1 && bytes[n - 2] == '\r' { bytes.truncate(n - 2) }
+    }
+    Row { start, bytes, next }
+}
+
+fn Doc.cut_out(d: Doc, pos: u64, len: u64) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let end = pos + len
+    let (first, at) = d.seek(pos)
+    for i in first..d.pieces.len() {
+        if at >= end { break }
+        let p = d.pieces[i]
+        let stop = at + p.len
+        if stop > pos && at < end {
+            let a = if pos > at { pos - at } else { 0 }
+            let b = u64_min(end - at, p.len)
+            out.push(Piece { src: p.src, start: p.start + a, len: b - a })
+        }
+        at = stop
+    }
+    out
+}
+
+fn Doc.splice(mut d: Doc, pos: u64, remove: u64, insert: [Piece]) {
+    let out: Vec<Piece> = []
+    let at: u64 = 0
+    let end = pos + remove
+    let placed = false
+    for p in d.pieces {
+        let stop = at + p.len
+        if at < pos {
+            let b = u64_min(pos - at, p.len)
+            out.push(Piece { src: p.src, start: p.start, len: b })
+        }
+        if !placed && stop >= pos {
+            for q in insert { out.push(q) }
+            placed = true
+        }
+        if stop > end {
+            let a = if end > at { end - at } else { 0 }
+            out.push(Piece { src: p.src, start: p.start + a, len: p.len - a })
+        }
+        at = stop
+    }
+    if !placed { for q in insert { out.push(q) } }
+    d.pieces = move out
+    let added: u64 = 0
+    for q in insert { added += q.len }
+    d.len = d.len - remove + added
+    d.index()
+}
+
+pub fn Doc.replace(mut d: Doc, pos: u64, remove: u64, move insert: Vec<Piece>) {
+    let removed = d.cut_out(pos, remove)
+    let added: u64 = 0
+    for q in insert { added += q.len }
+    if remove == 0 && added == 0 { return }
+    d.splice(pos, remove, insert.view_of())
+    d.redo.clear()
+    let cursor = d.cursor
+    let anchor = d.anchor
+    d.cursor = pos + added
+    d.anchor = d.cursor
+    d.goal = .None
+    d.undo.push(Edit { pos, removed, inserted: insert, removed_len: remove, inserted_len: added, cursor, anchor, id: d.next_id })
+    d.next_id += 1
+    d.typing = false
+}
+
+pub fn Doc.insert(mut d: Doc, text: [u8], typing: bool) needs { bloodynotes.Native } {
+    let (from, to) = d.selection()
+    if d.rich && from != to {
+        d.delete_range(from, to)
+        from = d.cursor
+        to = d.cursor
+    }
+    let add: Vec<Piece> = []
+    if text.len() > 0 {
+        let at = bloodynotes.Native.append(d.h, text)
+        if at == NONE { return }
+        add.push(Piece { src: 1, start: at, len: text.len() })
+    }
+    let n = d.undo.len()
+    if typing && d.typing && from == to && n > 0 && text.len() > 0 && d.undo[n - 1].removed_len == 0 && d.undo[n - 1].pos + d.undo[n - 1].inserted_len == from && d.undo[n - 1].id != d.saved_id {
+        d.splice(from, 0, add.view_of())
+        d.undo[n - 1].inserted.push(add[0])
+        d.undo[n - 1].inserted_len += text.len()
+        d.undo[n - 1].id = d.next_id
+        d.next_id += 1
+        d.cursor = from + text.len()
+        d.anchor = d.cursor
+        d.goal = .None
+        d.redo.clear()
+        return
+    }
+    d.replace(from, to - from, add)
+    d.typing = typing
+}
+
+pub fn Doc.undo_one(mut d: Doc) {
+    let e = d.undo.pop() catch { NotFound {} => return }
+    d.splice(e.pos, e.inserted_len, e.removed.view_of())
+    d.cursor = e.cursor
+    d.anchor = e.anchor
+    d.typing = false
+    d.redo.push(move e)
+}
+
+pub fn Doc.redo_one(mut d: Doc) {
+    let e = d.redo.pop() catch { NotFound {} => return }
+    d.splice(e.pos, e.removed_len, e.inserted.view_of())
+    d.cursor = e.pos + e.inserted_len
+    d.anchor = d.cursor
+    d.typing = false
+    d.undo.push(move e)
+}
+
+pub fn Doc.selection(d: Doc) -> (u64, u64) {
+    if d.cursor < d.anchor { (d.cursor, d.anchor) } else { (d.anchor, d.cursor) }
+}
+
+pub fn Doc.prev_char(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if pos == 0 { return 0 }
+    let back = u64_min(pos, 4)
+    let b = d.read(pos - back, back)
+    let i = b.len() - 1
+    if b[i] == '\n' && i > 0 && b[i - 1] == '\r' { return pos - 2 }
+    while i > 0 && b[i] >= 0x80 && b[i] < 0xC0 { i -= 1 }
+    pos - back + i
+}
+
+pub fn Doc.next_char(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if pos >= d.len { return d.len }
+    let b = d.read(pos, 4)
+    if b.len() > 1 && b[0] == '\r' && b[1] == '\n' { return pos + 2 }
+    let i: u64 = 1
+    while i < b.len() && b[i] >= 0x80 && b[i] < 0xC0 { i += 1 }
+    pos + i
+}
+
+fn word_byte(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 0x80
+}
+
+fn blank(c: u8) -> bool { c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+
+fn class(c: u8) -> u8 { if word_byte(c) { 1 } else if blank(c) { 0 } else { 2 } }
+
+pub fn Doc.word_left(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    if pos == 0 { return 0 }
+    let back = u64_min(pos, 512)
+    let b = d.read(pos - back, back)
+    let i = b.len()
+    while i > 0 && blank(b[i - 1]) { i -= 1 }
+    if i > 0 {
+        let kind = class(b[i - 1])
+        while i > 0 && class(b[i - 1]) == kind { i -= 1 }
+    }
+    pos - back + i
+}
+
+pub fn Doc.word_right(d: Doc, pos: u64) -> u64 needs { bloodynotes.Native } {
+    let b = d.read(pos, 512)
+    let i: u64 = 0
+    let n = b.len()
+    if n == 0 { return pos }
+    let kind = class(b[0])
+    while i < n && class(b[i]) == kind { i += 1 }
+    while i < n && blank(b[i]) { i += 1 }
+    pos + i
+}
+
+pub fn Doc.word_at(d: Doc, pos: u64) -> (u64, u64) needs { bloodynotes.Native } {
+    let start = d.row_start(pos)
+    let row = d.row(start)
+    let n = row.bytes.len()
+    if n == 0 { return (pos, pos) }
+    let i = u64_min(pos - start, n - 1)
+    let kind = class(row.bytes[i])
+    let a = i
+    while a > 0 && class(row.bytes[a - 1]) == kind { a -= 1 }
+    let b = i
+    while b < n && class(row.bytes[b]) == kind { b += 1 }
+    (start + a, start + b)
+}
+
+pub fn Doc.lines_before(d: Doc, pos: u64) -> Option<u64> needs { bloodynotes.Native } {
+    let total: u64 = 0
+    let at: u64 = 0
+    for p in d.pieces {
+        if at >= pos { break }
+        let n = bloodynotes.Native.count_nl(d.h, p.src, p.start, u64_min(pos - at, p.len))
+        if n == NONE { return .None }
+        total += n
+        at += p.len
+    }
+    .Some(total)
+}
+
+pub fn Doc.line_start(d: Doc, line: u64) -> Option<u64> needs { bloodynotes.Native } {
+    if line <= 1 { return .Some(0) }
+    let want = line - 2
+    let at: u64 = 0
+    for p in d.pieces {
+        let n = bloodynotes.Native.count_nl(d.h, p.src, p.start, p.len)
+        if n == NONE { return .None }
+        if want < n {
+            let off = bloodynotes.Native.nth_nl(d.h, p.src, p.start, p.len, want)
+            return .Some(at + off + 1)
+        }
+        want -= n
+        at += p.len
+    }
+    .Some(match d.last_nl(0, d.len) {
+        .Some(n) => n + 1
+        .None => 0
+    })
+}
+
+pub fn Doc.find(d: Doc, needle: str, from: u64, forward: bool, match_case: bool) -> Option<u64> needs { bloodynotes.Native } {
+    match d.search(needle, from, forward, if match_case { FIND_CASE } else { 0 }) {
+        .Some((at, _)) => .Some(at)
+        .None => .None
+    }
+}
+
+pub const FIND_CASE: u32 = 1
+pub const FIND_WORD: u32 = 2
+pub const FIND_REGEX: u32 = 4
+
+pub fn Doc.search(d: Doc, needle: str, from: u64, forward: bool, flags: u32) -> Option<(u64, u64)> needs { bloodynotes.Native } {
+    if needle.is_empty() { return .None }
+    d.share()
+    let bytes = std.bytes.of_str(needle)
+    let at = bloodynotes.Native.find(d.h, bytes.view_of(), from, if forward { 1 } else { 0 }, flags)
+    if at == NONE { .None } else { .Some((at, bloodynotes.Native.found_len())) }
+}
+
+pub fn Doc.count_more(d: Doc, ms: u32) -> bool needs { bloodynotes.Native } {
+    d.share()
+    bloodynotes.Native.count_step(d.h, ms) == 1
+}
+
+pub const REPLACE_LIMIT: u64 = 500000
+
+pub fn Doc.replace_all(mut d: Doc, needle: str, with: str, match_case: bool) -> u64 needs { bloodynotes.Native } {
+    d.replace_matches(needle, with, if match_case { FIND_CASE } else { 0 })
+}
+
+pub fn Doc.replace_matches(mut d: Doc, needle: str, with: str, flags: u32) -> u64 needs { bloodynotes.Native } {
+    if needle.is_empty() { return 0 }
+    let hits: Vec<u64> = []
+    let lens: Vec<u64> = []
+    let from: u64 = 0
+    loop {
+        if hits.len() >= REPLACE_LIMIT { break }
+        match d.search(needle, from, true, flags) {
+            .Some((at, len)) => {
+                hits.push(at)
+                lens.push(len)
+                from = at + len
+            }
+            .None => break
+        }
+    }
+    if hits.len() == 0 { return 0 }
+    let new = std.bytes.of_str(with)
+    let w = new.len()
+    let added = if w > 0 { bloodynotes.Native.append(d.h, new.view_of()) } else { 0 }
+    let count = hits.len()
+    let first = hits[0]
+    let last = hits[count - 1]
+    let end = last + lens[count - 1]
+    let span = d.cut_out(first, end - first)
+    let out: Vec<Piece> = []
+    let k: u64 = 0
+    let used: u64 = 0
+    let at = first
+    for h in 0..count {
+        let hit = hits[h]
+        let keep = hit - at
+        let skip = lens[h]
+        while keep > 0 || skip > 0 {
+            let left = span[k].len - used
+            let take = u64_min(left, if keep > 0 { keep } else { skip })
+            if keep > 0 {
+                out.push(Piece { src: span[k].src, start: span[k].start + used, len: take })
+                keep -= take
+            } else {
+                skip -= take
+                if skip == 0 && w > 0 { out.push(Piece { src: 1, start: added, len: w }) }
+            }
+            used += take
+            if used == span[k].len {
+                k += 1
+                used = 0
+            }
+        }
+        at = hit + lens[h]
+    }
+    d.replace(first, end - first, out)
+    count
+}
+
+@derive(Eq)
+pub enum Saved {
+    Done
+    Started
+    Failed
+    NotAnsi
+}
+
+struct Span {
+    at: u64
+    src: u32
+    start: u64
+    len: u64
+}
+
+fn changes(now: [Piece], disk: [Piece]) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let i: u64 = 0
+    let used: u64 = 0
+    let j: u64 = 0
+    let taken: u64 = 0
+    let at: u64 = 0
+    while i < now.len() {
+        let a = now[i]
+        let n = a.len - used
+        let same = false
+        if j < disk.len() {
+            let b = disk[j]
+            n = u64_min(n, b.len - taken)
+            same = a.src == b.src && a.start + used == b.start + taken
+            taken += n
+            if taken == b.len {
+                j += 1
+                taken = 0
+            }
+        }
+        if !same {
+            let k = out.len()
+            if k > 0 && out[k - 1].src == a.src && out[k - 1].at + out[k - 1].len == at && out[k - 1].start + out[k - 1].len == a.start + used {
+                out[k - 1].len += n
+            } else {
+                out.push(Span { at, src: a.src, start: a.start + used, len: n })
+            }
+        }
+        used += n
+        at += n
+        if used == a.len {
+            i += 1
+            used = 0
+        }
+    }
+    out
+}
+
+/// Points everything that read `[a, b)` of the original at its copy at `to` in the add buffer.
+fn moved(list: [Piece], a: u64, b: u64, to: u64) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    for p in list {
+        let end = p.start + p.len
+        if p.src != 0 || end <= a || p.start >= b {
+            out.push(p)
+            continue
+        }
+        if p.start < a { out.push(Piece { src: 0, start: p.start, len: a - p.start }) }
+        let from = if p.start > a { p.start } else { a }
+        let till = u64_min(end, b)
+        out.push(Piece { src: 1, start: to + (from - a), len: till - from })
+        if end > b { out.push(Piece { src: 0, start: b, len: end - b }) }
+    }
+    out
+}
+
+fn Doc.preserve(mut d: Doc, a: u64, b: u64) -> bool needs { bloodynotes.Native } {
+    if b <= a { return true }
+    let to = bloodynotes.Native.keep(d.h, a, b - a)
+    if to == NONE { return false }
+    d.pieces = moved(d.pieces.view_of(), a, b, to)
+    d.index()
+    for i in 0..d.undo.len() {
+        d.undo[i].removed = moved(d.undo[i].removed.view_of(), a, b, to)
+        d.undo[i].inserted = moved(d.undo[i].inserted.view_of(), a, b, to)
+    }
+    for i in 0..d.redo.len() {
+        d.redo[i].removed = moved(d.redo[i].removed.view_of(), a, b, to)
+        d.redo[i].inserted = moved(d.redo[i].inserted.view_of(), a, b, to)
+    }
+    true
+}
+
+fn Doc.save_in_place(mut d: Doc, path: str) -> Option<Saved> needs { bloodynotes.Native } {
+    if d.encoding >= 2 || d.encoding != d.disk_encoding { return .None }
+    let bytes = std.bytes.of_str(path)
+    if bloodynotes.Native.unchanged(d.h, bytes.view_of()) != 1 { return .None }
+    let spans = changes(d.pieces.view_of(), d.disk.view_of())
+    let total: u64 = 0
+    for s in spans { total += s.len }
+    if total > IN_PLACE_LIMIT { return .None }
+    let old: u64 = 0
+    for p in d.disk { old += p.len }
+    if total > 0 || old != d.len {
+        bloodynotes.Native.writes_clear()
+        for s in spans { bloodynotes.Native.write(s.at, s.src, s.start, s.len) }
+        if bloodynotes.Native.journal(d.h, bytes.view_of(), d.len) != 1 { return .Some(.Failed) }
+        if d.disk_is_orig {
+            // What is about to be overwritten is also where unchanged pieces read from.
+            for s in spans {
+                if !d.preserve(s.at, u64_min(s.at + s.len, old)) { return .Some(.Failed) }
+            }
+            if !d.preserve(d.len, old) { return .Some(.Failed) }
+        }
+        if bloodynotes.Native.apply(d.h, bytes.view_of(), if d.disk_is_orig { 1 } else { 0 }) != 0 { return .Some(.Failed) }
+        if d.disk_is_orig {
+            d.pieces.clear()
+            if d.len > 0 { d.pieces.push(Piece { src: 0, start: 0, len: d.len }) }
+            d.index()
+        }
+    }
+    d.disk = d.pieces.clone()
+    d.saved_id = d.revision()
+    d.typing = false
+    .Some(.Done)
+}
+
+pub fn Doc.prepared(d: Doc) -> bool {
+    match d.saving {
+        .Some(p) => p.ahead
+        .None => false
+    }
+}
+
+pub fn Doc.discard_prepared(mut d: Doc) needs { bloodynotes.Native } {
+    if !d.prepared() { return }
+    bloodynotes.Native.save_cancel(d.h)
+    d.saving = .None
+}
+
+fn Doc.prepared_for(d: Doc, path: str) -> bool {
+    match d.saving {
+        .Some(p) => p.ahead && p.id == d.revision() && p.path == path && p.encoding == d.encoding
+        .None => false
+    }
+}
+
+pub fn Doc.prepare(mut d: Doc) needs { bloodynotes.Native } {
+    if d.saving is .Some(_) || d.path.is_empty() || !d.dirty() || bloodynotes.Native.mapped(d.h) != 1 { return }
+    if d.encoding < 2 && d.encoding == d.disk_encoding {
+        let total: u64 = 0
+        for s in changes(d.pieces.view_of(), d.disk.view_of()) { total += s.len }
+        if total <= IN_PLACE_LIMIT { return }
+    }
+    let bytes = std.bytes.of_str(d.path)
+    if bloodynotes.Native.unchanged(d.h, bytes.view_of()) != 1 { return }
+    d.share()
+    if bloodynotes.Native.save_start(d.h, bytes.view_of(), d.encoding, 1) != 1 { return }
+    d.saving = .Some(Pending { path: d.path.clone(), id: d.revision(), encoding: d.encoding, disk: d.pieces.clone(), ahead: true })
+    d.typing = false
+}
+
+fn Doc.commit(mut d: Doc) -> Saved needs { bloodynotes.Native } {
+    bloodynotes.Native.save_commit(d.h)
+    let held = std.mem.replace(mut d.saving, .None)
+    if held is .Some(p) { d.saving = .Some(Pending { path: p.path.clone(), id: p.id, encoding: p.encoding, disk: p.disk.clone(), ahead: false }) }
+    if d.progress() >= 100 { d.finish() } else { .Started }
+}
+
+fn Doc.saved_as(mut d: Doc, path: str) {
+    d.path = path.clone()
+}
+
+pub fn Doc.save(mut d: Doc, path: str) -> Saved needs { bloodynotes.Native } {
+    if d.prepared_for(path) { return d.commit() }
+    d.discard_prepared()
+    let large = bloodynotes.Native.mapped(d.h) == 1 || d.len > IN_PLACE_LIMIT
+    if large && path == d.path {
+        if d.save_in_place(path) is .Some(result) { return result }
+    }
+    d.share()
+    let bytes = std.bytes.of_str(path)
+    if bloodynotes.Native.save_start(d.h, bytes.view_of(), d.encoding, 0) != 1 { return .Failed }
+    d.saving = .Some(Pending { path: path.clone(), id: d.revision(), encoding: d.encoding, disk: d.pieces.clone() })
+    d.typing = false
+    if large { return .Started }
+    d.finish()
+}
+
+pub fn Doc.finish(mut d: Doc) -> Saved needs { bloodynotes.Native } {
+    if d.saving is .None { return .Done }
+    let result = bloodynotes.Native.save_finish(d.h)
+    let done = std.mem.replace(mut d.saving, .None)
+    if result == 3 { return .NotAnsi }
+    if result != 0 { return .Failed }
+    if done is .Some(p) {
+        d.saved_as(p.path)
+        d.saved_id = p.id
+        d.disk = p.disk.clone()
+        d.disk_encoding = p.encoding
+        d.disk_is_orig = false
+    }
+    .Done
+}
+
+pub fn Doc.progress(d: Doc) -> u32 needs { bloodynotes.Native } { bloodynotes.Native.save_progress(d.h) }

@@ -1,0 +1,17 @@
+Package {
+    name: "bloodyfiles"
+    version: "0.1.0"
+    entry: "bloodyfiles.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["blood_bf_*"]
+        windows: Link {
+            c_sources: ["win/bridge.c", "win/copy.c", "win/shell.c", "win/media.c", "win/undo.c", "win/search.c", "win/extra.c", "win/gif.c", "win/tools.c", "win/sizes.c", "win/find.c", "win/song.c", "win/convert.c", "win/lang.c", "win/tree.c", "win/arc.c", "win/sound.c", "win/docs.c", "win/update.c"]
+            c_flags: ["-DUNICODE", "-D_UNICODE"]
+            libs: ["shell32", "ole32", "user32", "gdi32", "shlwapi", "uuid", "comctl32", "mfplay", "mfuuid", "propsys", "advapi32", "dwmapi", "windowscodecs", "bcrypt", "virtdisk", "mfplat", "mfreadwrite", "mf", "winspool", "winhttp"]
+        }
+    } }
+}

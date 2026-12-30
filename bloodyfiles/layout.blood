@@ -1,0 +1,153 @@
+namespace bloodyfiles
+
+pub const SPLIT_W: f32 = 7.0
+
+@derive(Copy, Eq)
+pub enum Grab {
+    None
+    Split
+    Width { key: SortKey }
+    Head { pane: u64, key: SortKey }
+}
+
+@derive(Copy)
+pub struct Column {
+    pub key: SortKey
+    pub width: f32
+}
+
+pub const HEAD_H: f32 = 32.0
+
+pub const TRAIL_W: f32 = 180.0
+
+pub fn State.trail_w(s: State) -> f32 {
+    if s.prefs.view != 2 || s.dual { return 0.0 }
+    s.trail.len().to_f32() * TRAIL_W
+}
+
+pub fn State.list_left(s: State) -> f32 { (if s.sidebar_on { 233.0 } else { 9.0 }) + s.trail_w() }
+
+fn State.list_right(s: State, window: f32) -> f32 {
+    window - 9.0 - (if s.preview_on { s.details_w() + 1.0 } else { 0.0 })
+}
+
+pub fn split_width(total: f32, percent: u32) -> f32 {
+    ((total - SPLIT_W) * percent.to_f32() / 100.0).to_u64().to_f32()
+}
+
+pub fn State.pane_w(s: State, p: u64, window: f32) -> f32 {
+    let total = s.list_right(window) - s.list_left()
+    if !s.dual { return total }
+    let first = split_width(total, s.prefs.split)
+    if p == 0 { first } else { total - SPLIT_W - first }
+}
+
+pub fn State.pane_x(s: State, p: u64, window: f32) -> f32 {
+    if s.dual && p == 1 { s.list_left() + s.pane_w(0, window) + SPLIT_W } else { s.list_left() }
+}
+
+pub fn column_keys(order: u32) -> (SortKey, SortKey, SortKey) {
+    match order {
+        1 => (.Modified, .Size, .Type)
+        2 => (.Type, .Modified, .Size)
+        3 => (.Type, .Size, .Modified)
+        4 => (.Size, .Modified, .Type)
+        5 => (.Size, .Type, .Modified)
+        _ => (.Modified, .Type, .Size)
+    }
+}
+
+fn order_of(a: SortKey, b: SortKey) -> u32 {
+    for n in 0..6u32 {
+        let (x, y, _z) = column_keys(n)
+        if x == a && y == b { return n }
+    }
+    0
+}
+
+pub fn State.width_of(s: State, key: SortKey) -> f32 {
+    let w = if key == .Modified { s.prefs.date_w } else if key == .Type { s.prefs.type_w } else { s.prefs.size_w }
+    w.to_f32()
+}
+
+pub fn State.columns(s: State, wide: f32) -> Vec<Column> {
+    if s.prefs.view == 2 { return [] }
+    let room = wide - 278.0
+    let date = s.width_of(.Modified)
+    let size = s.width_of(.Size)
+    let kind = s.width_of(.Type)
+    let (a, b, c) = column_keys(s.prefs.column_order)
+    let out: Vec<Column> = []
+    for n in 0..3u32 {
+        let key = if n == 0 { a } else if n == 1 { b } else { c }
+        let fits = if key == .Modified { room >= date } else if key == .Size { room >= date + size } else { room >= date + size + kind }
+        let wanted = if key == .Modified { s.prefs.col_date == 1 } else if key == .Size { s.prefs.col_size == 1 } else { s.prefs.col_type == 1 }
+        if fits && wanted { out.push(Column { key, width: s.width_of(key) }) }
+    }
+    out
+}
+
+fn State.move_column(mut s: State, p: u64, key: SortKey, x: f32, window: f32) {
+    let shown = s.columns(s.pane_w(p, window))
+    if shown.is_empty() { return }
+    let edge = s.pane_x(p, window) + s.pane_w(p, window) - 60.0
+    let target = shown[0].key
+    for back in 0..shown.len() {
+        let c = shown[shown.len() - 1 - back]
+        if x < edge { target = c.key }
+        edge -= c.width
+    }
+    if x >= s.pane_x(p, window) + s.pane_w(p, window) - 60.0 { target = shown[shown.len() - 1].key }
+    if target == key { return }
+    let (a, b, c) = column_keys(s.prefs.column_order)
+    let at: u64 = if a == target { 0 } else if b == target { 1 } else { 2 }
+    let rest: Vec<SortKey> = []
+    for k in 0..3u32 {
+        let one = if k == 0 { a } else if k == 1 { b } else { c }
+        if one != key { rest.push(one) }
+    }
+    let next: Vec<SortKey> = []
+    for k in 0..3u64 {
+        if k == at { next.push(key) }
+        if next.len() < 3 {
+            let taken = if k >= at { k } else { k + 1 }
+            if taken >= 1 && taken - 1 < rest.len() { next.push(rest[taken - 1]) }
+        }
+    }
+    s.prefs.column_order = order_of(next[0], next[1])
+}
+
+pub fn State.drag_to(mut s: State, x: f32, down: bool, window: f32, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, bloodyfiles.Win, std.sys.Env } {
+    let dx = x - s.grab_x
+    if dx > 8.0 || dx < -8.0 { s.grab_moved = true }
+    match s.grab {
+        .None => { return }
+        .Split => {
+            let room = s.list_right(window) - s.list_left() - SPLIT_W
+            let share = (s.grab_from + dx) * 100.0 / room
+            let percent: u32 = if share < 20.0 { 20 } else if share > 80.0 { 80 } else { (share + 0.5).to_u64().to_u32() }
+            s.prefs.split = percent
+        }
+        .Width { key } => {
+            let wide = s.grab_from - dx
+            let w: u32 = if wide < 60.0 { 60 } else if wide > 420.0 { 420 } else { wide.to_u64().to_u32() }
+            if key == .Modified { s.prefs.date_w = w } else if key == .Type { s.prefs.type_w = w } else { s.prefs.size_w = w }
+        }
+        .Head { pane: _, key: _ } => {}
+    }
+    if down { return }
+    let held = s.grab
+    s.grab = .None
+    if held is .Head { pane, key } {
+        if !s.grab_moved {
+            update(mut s, .Sort { pane, key }, mut cmds)
+            return
+        }
+        if key != .Name { s.move_column(pane, key, x, window) }
+    }
+    s.save()
+}
+
+pub fn State.text_size(s: State) -> f32 {
+    if s.prefs.text_size == 0 { 12.0 } else if s.prefs.text_size == 2 { 14.5 } else { 13.0 }
+}
