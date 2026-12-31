@@ -225,7 +225,7 @@ fn nav_bar(s: State, mut v: ui.View<Msg>) needs { bloodyfiles.Win } {
 
 // The library has no drag select here; revealed() must scroll exactly as it does.
 fn drag_box(s: State, mut v: ui.View<Msg>, which: u32) {
-    let font = ui.Font.sized(13.0, ui.FACE_REGULAR)
+    let font = ui.Font.sized(if which == 1 && s.grid() { 12.0 } else { 13.0 }, ui.FACE_REGULAR)
     let text = if which == 0 { s.path_box.value.clone() } else { s.name_box.value.clone() }
     let caret = if which == 0 { s.path_box.selection.caret } else { s.name_box.selection.caret }
     let ends: Vec<f32> = []
@@ -1476,19 +1476,36 @@ fn rename_box(s: State, page: u64, mut v: ui.View<Msg>) needs { bloodyfiles.Win 
     for c in s.columns(wide) { others += c.width }
     let room: f32 = wide - 90.0 - others
     let field_w: f32 = if room < 180.0 { 180.0 } else { room }
+    let tall: f32 = 26.0
+    let size: f32 = 13.0
     if s.grid() {
         let across = s.cols_at(p, w)
         let col = (row - top) % across
         let cell = cell_across(wide, s.cell_w())
-        x = s.pane_x(p, w) + 8.0 + col.to_f32() * cell + 2.0
-        y = (if s.dual { 167.0 } else { 166.0 }) - HEAD_H + ((row - top) / across).to_f32() * s.cell_h() + 66.0 - s.off_of(p)
-        field_w = cell - 4.0
+        let left = col.to_f32() * cell
+        if s.prefs.view == 3 {
+            let widths = photo_widths(s, p, row - col, across, wide - 26.0)
+            left = 0.0
+            for n in 0..widths.len() {
+                if n < col { left += widths[n] }
+            }
+            if col < widths.len() { cell = widths[col] }
+        }
+        tall = 22.0
+        size = 12.0
+        // As wide as the name and centred under the picture, so it sits where the label was.
+        field_w = v.measure_text(s.name_box.value.clone(), ui.Font.sized(size, ui.FACE_REGULAR)) + 24.0
+        if field_w < 56.0 { field_w = 56.0 }
+        if field_w > cell - 16.0 { field_w = cell - 16.0 }
+        x = s.pane_x(p, w) + 8.0 + left + (cell - field_w) / 2.0
+        let label: f32 = if s.prefs.view == 3 { 141.0 } else { 69.0 }
+        y = (if s.dual { 167.0 } else { 166.0 }) - HEAD_H + ((row - top) / across).to_f32() * s.cell_h() + label - s.off_of(p)
     }
-    let st = input_box(mut v, true, 7.0)
-    let bare = bare_field(mut v, 13.0)
+    let st = input_box(mut v, true, 6.0)
+    let bare = bare_field(mut v, size)
     v.col("rename", ui.Box { w: .Fill, h: .Fill, pad: pad(x, y, 0.0, 0.0) }) { mut v =>
-        v.col("box", ui.Box { w: .Fixed { pt: field_w }, h: .Fixed { pt: 26.0 }, style: st, pad: pad(1.0, 1.0, 1.0, 1.0) }) { mut v =>
-            v.text_field("name", "Name", s.name_box, ui.FieldSpec { w: .Fill, h: .Fixed { pt: 24.0 }, style: bare }, { move change => Msg.NameEdited { change: move change } })
+        v.col("box", ui.Box { w: .Fixed { pt: field_w }, h: .Fixed { pt: tall }, style: st, pad: pad(1.0, 1.0, 1.0, 1.0) }) { mut v =>
+            v.text_field("name", "Name", s.name_box, ui.FieldSpec { w: .Fill, h: .Fixed { pt: tall - 2.0 }, style: bare }, { move change => Msg.NameEdited { change: move change } })
             drag_box(s, mut v, 1)
         }
         v.key(.Escape, ui.Mods {}, .Cancel)

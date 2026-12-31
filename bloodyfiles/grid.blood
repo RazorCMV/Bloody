@@ -197,7 +197,7 @@ fn grid_cell(s: State, p: u64, row: u64, page: u64, wide: f32, mut v: ui.View<Ms
     let cell = v.style(ui.Style {
         bg: .Some(if on { paint(PICKED) } else { clear() })
         hover_bg: .Some(paint(if on { PICKED } else { HOVER }))
-        border: .Some(if at_cursor { ui.Color.from_rgb(bloodyfiles.Win.tint(ACCENT), 0.45) } else if marked { paint(BORDER) } else { clear() })
+        border: .Some(if at_cursor && s.prompt == .Rename { clear() } else if at_cursor { ui.Color.from_rgb(bloodyfiles.Win.tint(ACCENT), 0.45) } else if marked { paint(BORDER) } else { clear() })
         border_w: 1.0
         radius: 6.0
     })

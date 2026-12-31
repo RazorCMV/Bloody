@@ -51,7 +51,9 @@ pub fn run_window(move state: State) -> u8 needs { ui.WindowHost, std.sys.Fs, bl
                         // Without this the library spaces the caret evenly, not by letter.
                         let font = ui.FieldFont { size: 13.0 }
                         if s.editing_path { s.path_box.layout(lw.sh.host_handle(), font, 100000.0) }
-                        if s.prompt == .Rename { s.name_box.layout(lw.sh.host_handle(), font, 100000.0) }
+                        // The size here must be the one the box draws with, or the caret drifts.
+                        let named = ui.FieldFont { size: if s.grid() { 12.0 } else { 13.0 } }
+                        if s.prompt == .Rename { s.name_box.layout(lw.sh.host_handle(), named, 100000.0) }
                         let side = draw(s, mut lw.session.scene.draft)
                         s.side_off = lw.session.scene.scroll_of(side)
                     }
